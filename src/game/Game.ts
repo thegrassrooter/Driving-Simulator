@@ -63,7 +63,6 @@ export class Game {
     this.makeEnvironment()
     this.world=new World(this.scene)
     this.scene.add(this.vehicle.root,this.camera)
-    this.camera.add(this.vehicle.cockpit)
     this.composer=new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene,this.camera))
     this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.28,.45,.9)
@@ -128,13 +127,12 @@ export class Game {
   }
   private select(i:number) {
     if(i===this.selected)return
-    this.camera.remove(this.vehicle.cockpit)
     this.scene.remove(this.vehicle.root)
     this.vehicle.root.traverse(o=>{
       if(o instanceof THREE.Mesh) o.geometry.dispose()
     })
     this.selected=i;this.vehicle=new Vehicle(CARS[i])
-    this.scene.add(this.vehicle.root);this.camera.add(this.vehicle.cockpit)
+    this.scene.add(this.vehicle.root)
     this.ui.setCar(i)
   }
   private setQuality(q:Quality) {
@@ -199,6 +197,19 @@ export class Game {
   private cameraUpdate(dt:number) {
     const p=this.physics, car=this.vehicle, speed=Math.abs(p.u)
     const pos=car.root.position
+    if(this.mode!=='menu' && this.cockpit) {
+      // The camera sits inside the actual furnished cabin.
+      const q=car.root.quaternion
+      this.camera.position.copy(new THREE.Vector3(-car.spec.width*.195,car.spec.height*.82,car.spec.length*.07)
+        .applyQuaternion(q).add(pos))
+      const direction=new THREE.Vector3(-Math.sin(this.look),this.lookY,-Math.cos(this.look)).applyQuaternion(q)
+      this.camera.up.set(0,1,0).applyQuaternion(q)
+      this.camera.lookAt(this.camera.position.clone().add(direction))
+      this.camera.fov=68;this.camera.updateProjectionMatrix()
+      this.initialized=false
+      return
+    }
+    this.camera.up.set(0,1,0)
     let desired:THREE.Vector3, target:THREE.Vector3
     if(this.mode==='menu') {
       this.orbit+=dt*.075
@@ -207,12 +218,6 @@ export class Game {
       const right=new THREE.Vector3(Math.cos(a),0,-Math.sin(a))
       target=pos.clone().addScaledVector(right,-1.45).add(new THREE.Vector3(0,.73,0))
       this.camera.fov=48
-    } else if(this.cockpit) {
-      const yaw=p.yaw, f=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw))
-      desired=pos.clone().addScaledVector(right,-.35).addScaledVector(f,.12).add(new THREE.Vector3(0,car.spec.height*.79,0))
-      const a=yaw-this.look
-      target=desired.clone().add(new THREE.Vector3(Math.sin(a),this.lookY,-Math.cos(a)).multiplyScalar(10))
-      this.camera.fov=70
     } else {
       const a=p.yaw+this.look, f=new THREE.Vector3(Math.sin(a),0,-Math.cos(a))
       desired=pos.clone().addScaledVector(f,-(6.3+speed*.075)).add(new THREE.Vector3(0,2.55+speed*.012+this.lookY*3,0))
@@ -233,16 +238,11 @@ export class Game {
       while(this.accumulator>=1/120) {this.physics.step(1/120,input,CARS[this.selected],this.world);this.accumulator-=1/120}
     } else this.accumulator=0
     const p=this.physics,car=this.vehicle
-    car.root.position.set(p.x,p.y,p.z);car.root.rotation.y=-p.yaw
-    car.animate(-p.steer,p.roll,p.pitch,p.spin,input.brake,this.lights)
-    car.gaugeNeedle.rotation.z=2.4-p.rpm/7200*4.8
-    car.cockpit.visible=this.mode!=='menu'&&this.cockpit
-    car.root.visible=!(this.mode!=='menu'&&this.cockpit)
-    this.camera.remove(car.cockpit) // Reattach after root visibility changes; cockpit is camera local.
-    this.camera.add(car.cockpit)
+    car.ground(p.x,p.z,p.yaw,(x,z)=>this.world.network.ground(x,z))
+    car.animate(p.steer,p.roll,p.pitch,p.spin,input.brake,this.lights,p.rpm,p.u,dt)
     this.world.update(this.elapsed)
-    this.sun.position.set(p.x-65,p.y+90,p.z-65)
-    this.sun.target.position.set(p.x,p.y,p.z)
+    this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
+    this.sun.target.position.copy(car.root.position)
     this.cameraUpdate(dt)
     this.audio.update(p.rpm,input.throttle,this.mode==='driving')
     if(this.mode==='driving' && (this.hudTimer+=dt)>.09) {this.ui.update(p);this.hudTimer=0}

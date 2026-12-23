@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { height, makeRoads, rng, RX, RZ, type Road } from './terrain'
-import { asphalt } from './materials'
+import { height, terrainHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
+import { buildRoadSurface } from './RoadSurface'
 
 export interface Obstacle { x: number; z: number; hx: number; hz: number }
 export interface Barrier { x: number; z: number; dx: number; dz: number; half: number }
@@ -9,6 +9,7 @@ type Instance = { p: THREE.Vector3; s: THREE.Vector3; q?: THREE.Quaternion; c?: 
 export class World {
   readonly group = new THREE.Group()
   readonly roads: Road[] = makeRoads()
+  readonly network=new RoadNetwork(this.roads)
   readonly obstacles: Obstacle[] = []
   readonly barriers: Barrier[] = []
   readonly ocean: THREE.ShaderMaterial
@@ -101,49 +102,19 @@ export class World {
     scene.add(sky)
   }
   private makeRoads() {
-    const roadMat=asphalt()
-    const paint=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85})
+    buildRoadSurface(this.group,this.roads,this.network)
     const metal=new THREE.MeshStandardMaterial({color:0x83949a,metalness:.7,roughness:.4})
-    const curb=new THREE.MeshStandardMaterial({color:0x999b92,roughness:.95})
-    for(const [ri,road] of this.roads.entries()) {
-      const pts=road.points, w=road.width/2
-      const verts:number[]=[], uv:number[]=[], idx:number[]=[]
-      let distance=0
-      for(let i=0;i<pts.length;i++) {
-        const p=pts[i], before=pts[Math.max(0,i-1)], after=pts[Math.min(pts.length-1,i+1)]
-        const dx=after.x-before.x,dz=after.z-before.z, len=Math.hypot(dx,dz)||1
-        const nx=-dz/len,nz=dx/len
-        if(i) distance+=p.distanceTo(pts[i-1])
-        for(const side of [-1,1]) {
-          const x=p.x+nx*w*side,z=p.z+nz*w*side
-          verts.push(x,height(x,z)+.27+ri*.012,z); uv.push(side===-1?0:road.width/5,distance/5)
-        }
-        if(i<pts.length-1) { const k=i*2; idx.push(k,k+1,k+2,k+1,k+3,k+2) }
-        const yaw=Math.atan2(dx,dz)
-        if(i%3===0 && i<pts.length-1) {
-          for(const offset of road.width>=20?[-5,0,5]:[0]) {
-            const x=p.x+nx*offset,z=p.z+nz*offset
-            this.box('lane',paint,x,height(x,z)+.34+ri*.012,z,.13,.025,2.7,new THREE.Color(offset===0?0xf3d890:0xe2e5d8),yaw,false)
-          }
-        }
-        if(ri===0 && i%2===0 && i<pts.length-1) {
-          for(const side of [-1,1]) {
-            const x=p.x+nx*(w+.5)*side,z=p.z+nz*(w+.5)*side,y=height(x,z)
-            // Leave openings where city and coastal roads meet the highway.
-            const junction=this.roads.slice(1).some(r=>r.points.some(q=>
-              (q.x-x)**2+(q.z-z)**2 < (r.width/2+4)**2))
-            if(!junction) {
-              this.box('railpost',metal,x,y+.5,z,.12,1,.12)
-              this.box('rail',metal,x,y+.85,z,.12,.22,6.1,undefined,yaw)
-              this.barriers.push({x,z,dx:Math.sin(yaw),dz:Math.cos(yaw),half:3.05})
-            }
-          }
-        }
+    const pts=this.roads[0].points
+    for(let i=1;i<pts.length-1;i+=3) {
+      const p=pts[i],a=pts[i-1],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
+      const yaw=Math.atan2(dx,dz),nx=-dz/len,nz=dx/len
+      for(const side of [-1,1]) {
+        const x=p.x+nx*11.5*side,z=p.z+nz*11.5*side,y=terrainHeight(x,z)
+        if(this.network.hits(x,z,0).some(h=>h.distance<h.half+5))continue
+        this.box('railpost',metal,x,y+.5,z,.12,1,.12)
+        this.box('rail',metal,x,y+.85,z,.12,.22,6.1,undefined,yaw)
+        this.barriers.push({x,z,dx:Math.sin(yaw),dz:Math.cos(yaw),half:3.05})
       }
-      const g=new THREE.BufferGeometry()
-      g.setIndex(idx); g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3))
-      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals()
-      const mesh=new THREE.Mesh(g,roadMat); mesh.receiveShadow=true; this.group.add(mesh)
     }
     const lamp=new THREE.MeshStandardMaterial({color:0x38474d,metalness:.65,roughness:.45})
     const glow=new THREE.MeshStandardMaterial({color:0xffe1ad,emissive:0xffc476,emissiveIntensity:1.5})
@@ -152,7 +123,6 @@ export class World {
       this.box('lampPole',lamp,x,y+3,z+8,.16,6,.16)
       this.box('lampArm',lamp,x,y+5.9,z+7.2,.16,.15,1.8)
       this.box('lampGlow',glow,x,y+5.8,z+6.5,.55,.13,1.1,undefined,0,false)
-      this.box('walk',curb,x,y+.11,z+8,24,.18,2.3,undefined,0,false)
     }
   }
   private facade() {
@@ -179,7 +149,8 @@ export class World {
     const roof=new THREE.MeshStandardMaterial({color:0x46535b,roughness:.75,metalness:.2})
     for(const x of [-374,-305,-225,-145]) for(const z of [-155,-95,-15,65]) {
       const sx=24+this.random()*13, sz=24+this.random()*12
-      const h=12+this.random()**1.6*(x>-330?86:52), y=height(x,z)
+      if(this.footprintOnRoad(x,z,sx/2+1,sz/2+1))continue
+      const h=12+this.random()**1.6*(x>-330?86:52), y=terrainHeight(x,z)
       this.box('facades',facade,x,y+h/2,z,sx,h,sz,new THREE.Color().setHSL(.55+this.random()*.05,.08,.67+this.random()*.26))
       this.box('roof',roof,x,y+h+.4,z,sx+1,.8,sz+1)
       this.box('plantRoom',concrete,x,y+h+1.8,z,sx*.38,3,sz*.4,new THREE.Color(0x617078))
@@ -191,33 +162,41 @@ export class World {
     const wall=new THREE.MeshStandardMaterial({color:0x77848a,roughness:.8})
     const roof=new THREE.MeshStandardMaterial({color:0x354b56,metalness:.35,roughness:.6})
     const container=new THREE.MeshStandardMaterial({color:0xffffff,metalness:.25,roughness:.65})
-    for(const x of [-365,-322]) {
-      const z=188,y=height(x,z)
+    for(const [x,z] of [[-325,154],[-215,155],[-315,196],[-216,205]]) {
+      if(this.footprintOnRoad(x,z,16,10))continue
+      const y=terrainHeight(x,z)
       this.box('warehouse',wall,x,y+5,z,30,10,18)
       this.box('warehouseRoof',roof,x,y+10,z,31,1,19)
       this.obstacles.push({x,z,hx:16,hz:10})
     }
     const colors=[0xad563c,0x476f7b,0x9a8b59,0x65846f]
-    for(let i=0;i<6;i++) for(let j=0;j<3;j++) {
-      const x=-365+i*10,z=212+j*4.5,y=height(x,z)
-      const levels=1+Math.floor(this.random()*2)
-      for(let k=0;k<levels;k++) this.box('containers',container,x,y+1.25+k*2.5,z,9,2.5,4,new THREE.Color(colors[Math.floor(this.random()*4)]))
+    for(let i=0;i<9;i++) for(let j=0;j<4;j++) {
+      const x=-350+i*12,z=140+j*10
+      if(this.footprintOnRoad(x,z,4.5,2.5)||this.obstacles.some(o=>Math.abs(x-o.x)<o.hx+5&&Math.abs(z-o.z)<o.hz+3))continue
+      const y=terrainHeight(x,z),levels=1+Math.floor(this.random()*2)
+      for(let k=0;k<levels;k++)this.box('containers',container,x,y+1.25+k*2.5,z,9,2.5,4,new THREE.Color(colors[Math.floor(this.random()*4)]))
       this.obstacles.push({x,z,hx:4.5,hz:2})
     }
   }
+
   private makeCoast() {
     const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85})
     const roof=new THREE.MeshStandardMaterial({color:0x79554a,roughness:.9})
     const glass=new THREE.MeshStandardMaterial({color:0x456779,metalness:.4,roughness:.25})
     for(let i=0;i<18;i++) {
       const x=-160+(i%9)*34,z=195+Math.floor(i/9)*80
-      if((x/RX)**2+(z/RZ)**2>.78 || this.nearRoad(x,z,13)) continue
+      if((x/RX)**2+(z/RZ)**2>.78 || this.footprintOnRoad(x,z,8,7) || this.obstacles.some(o=>Math.abs(x-o.x)<o.hx+8&&Math.abs(z-o.z)<o.hz+7)) continue
       const y=height(x,z), h=5+this.random()*5
       this.box('town',mat,x,y+h/2,z,13,h,11,new THREE.Color().setHSL(.08+this.random()*.07,.25,.52+this.random()*.2))
       this.box('townRoof',roof,x,y+h+.45,z,14,.9,12)
       this.box('townGlass',glass,x,y+h*.58,z+5.55,8,1.8,.1)
       this.obstacles.push({x,z,hx:7,hz:6})
     }
+  }
+  private footprintOnRoad(x:number,z:number,hx:number,hz:number) {
+    for(let dx=-hx;dx<=hx+3;dx+=3)for(let dz=-hz;dz<=hz+3;dz+=3)
+      if(this.network.field(x+Math.min(dx,hx),z+Math.min(dz,hz))<3)return true
+    return false
   }
   private nearRoad(x:number,z:number,r:number) {
     return this.roads.some(road=>road.points.some(p=>(p.x-x)**2+(p.z-z)**2 < (road.width/2+r)**2))

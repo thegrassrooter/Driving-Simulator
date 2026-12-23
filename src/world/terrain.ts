@@ -1,38 +1,89 @@
 import * as THREE from 'three'
 
-export const RX = 480, RZ = 390
-export function height(x: number, z: number): number {
-  const r = Math.sqrt((x / RX) ** 2 + (z / RZ) ** 2)
-  const coast = THREE.MathUtils.smoothstep(r, .89, 1.02)
-  const mountain = 61 * Math.exp(-(((x - 175) / 115) ** 2 + ((z + 65) / 145) ** 2))
-  const hills = 2.2 * Math.sin(x * .025) * Math.cos(z * .026) * THREE.MathUtils.smoothstep(x, -80, 120)
-  return (mountain + hills) * (1 - coast) - 5 * coast
+export const RX=480, RZ=390
+export function height(x:number,z:number) {
+  const r=Math.hypot(x/RX,z/RZ)
+  const coast=THREE.MathUtils.smoothstep(r,.89,1.02)
+  const mountain=61*Math.exp(-(((x-175)/115)**2+((z+65)/145)**2))
+  const hills=2.2*Math.sin(x*.025)*Math.cos(z*.026)*THREE.MathUtils.smoothstep(x,-80,120)
+  return (mountain+hills)*(1-coast)-5*coast
 }
-export function inside(x: number, z: number) { return (x / 450) ** 2 + (z / 365) ** 2 < 1 }
-export function location(x: number, z: number) {
-  if (x < -145 && z < 85 && z > -180) return 'Downtown City'
-  if (x < -100 && z >= 85) return 'Harbor District'
-  if (x > 65 && z < 105 && z > -210) return 'Lookout Ridge'
-  if (z > 110) return 'Coastal Beach Town'
+// Match the triangles of the terrain mesh so tires meet the rendered surface.
+export function terrainHeight(x:number,z:number) {
+  const gx=THREE.MathUtils.clamp((x+520)/5.2,0,199.99999)
+  const gz=THREE.MathUtils.clamp((z+430)/(860/166),0,165.99999)
+  const ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz
+  const x0=-520+ix*5.2,z0=-430+iz*(860/166),dz=860/166
+  const a=height(x0,z0),b=height(x0,z0+dz),d=height(x0+5.2,z0)
+  if(u+v<=1) return a+(d-a)*u+(b-a)*v
+  const c=height(x0+5.2,z0+dz)
+  return c+(b-c)*(1-u)+(d-c)*(1-v)
+}
+export function inside(x:number,z:number) {return (x/450)**2+(z/365)**2<1}
+export function location(x:number,z:number) {
+  if(x< -130 && z<85 && z> -180) return 'Downtown City'
+  if(x< -125 && z>=85) return 'Harbor District'
+  if(x>65 && z<105 && z> -210) return 'Lookout Ridge'
+  if(z>110) return 'Coastal Beach Town'
   return 'Perimeter Highway'
 }
-export function rng(seed: number) {
-  return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+export function rng(seed:number) {
+  return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
 }
-export interface Road { points: THREE.Vector3[]; width: number; closed: boolean }
-export function makeRoads(): Road[] {
-  const out: Road[] = []
-  function add(coords: number[][], width: number, closed = false) {
-    const curve = new THREE.CatmullRomCurve3(coords.map(([x,z]) => new THREE.Vector3(x,0,z)), closed, 'catmullrom', .35)
-    const pts = curve.getSpacedPoints(Math.ceil(curve.getLength() / 3))
-    pts.forEach(p => p.y = height(p.x,p.z) + .19)
-    out.push({ points: pts, width, closed })
+export interface Road {points:THREE.Vector3[];width:number;closed:boolean}
+export function makeRoads():Road[] {
+  const roads:Road[]=[]
+  function add(coords:number[][],width:number,closed=false) {
+    const curve=new THREE.CatmullRomCurve3(coords.map(([x,z])=>new THREE.Vector3(x,0,z)),closed,'catmullrom',.35)
+    const points=curve.getSpacedPoints(Math.ceil(curve.getLength()/2))
+    points.forEach(p=>p.y=terrainHeight(p.x,p.z)+.13)
+    roads.push({points,width,closed})
   }
-  add(Array.from({length:24}, (_,i) => { const a=i/24*Math.PI*2; return [408*Math.cos(a), 320*Math.sin(a)] }), 22, true)
-  for (const z of [-135,-55,25,105]) add([[-390,z],[-315,z],[-235,z],[-155,z],[-85,z]], 13)
-  for (const x of [-345,-265,-185]) add([[x,-175],[x,-135],[x,-55],[x,25],[x,105],[x,160]], 12)
-  add([[-85,-135],[-30,-120],[15,-100],[65,-75],[108,-15],[155,30],[215,30],[265,-10],[255,-60],[180,-100],[135,-145],[180,-185],[260,-195],[335,-170],[385,-120]], 10)
-  add([[-85,25],[-35,70],[15,125],[90,165],[175,185],[255,160],[330,125],[380,95]], 12)
-  add([[-300,155],[-240,205],[-145,245],[-45,255],[55,245],[135,230],[220,220]], 11)
-  return out
+  add(Array.from({length:64},(_,i)=>{const a=i/64*Math.PI*2;return [408*Math.cos(a),320*Math.sin(a)]}),22,true)
+  const west=(z:number)=>-408*Math.sqrt(1-(z/320)**2)
+  for(const z of [-135,-55,25,105]) add([[west(z),z],[-300,z],[-185,z],[-85,z]],13)
+  for(const x of [-345,-265,-185,-85]) add([[x,-135],[x,-55],[x,25],[x,105]],12)
+  add([[-85,-135],[-20,-145],[40,-110],[95,-30],[150,20],[215,5],[250,-45],[205,-95],[135,-140],[185,-180],[260,-200],[333,-185]],10)
+  add([[-85,105],[0,150],[90,180],[170,190],[240,210],[270,240]],12)
+  add([[-265,105],[-265,160],[-265,320*Math.sqrt(1-(265/408)**2)]],11)
+  // Snap the two highway connections precisely to the ring.
+  for(const p of [roads[9].points.at(-1)!,roads[10].points.at(-1)!,roads[11].points.at(-1)!]) {
+    const r=Math.hypot(p.x/408,p.z/320)
+    p.x/=r;p.z/=r;p.y=terrainHeight(p.x,p.z)+.13
+  }
+  return roads
+}
+export interface RoadHit {distance:number;road:number;half:number}
+export class RoadNetwork {
+  private cells=new Map<string,{a:THREE.Vector3;b:THREE.Vector3;road:number;half:number}[]>()
+  private readonly cell=24
+  constructor(readonly roads:Road[]) {
+    roads.forEach((r,road)=>{
+      for(let i=1;i<r.points.length;i++) {
+        const a=r.points[i-1],b=r.points[i],pad=r.width/2+24
+        for(let x=Math.floor((Math.min(a.x,b.x)-pad)/this.cell);x<=Math.floor((Math.max(a.x,b.x)+pad)/this.cell);x++)
+          for(let z=Math.floor((Math.min(a.z,b.z)-pad)/this.cell);z<=Math.floor((Math.max(a.z,b.z)+pad)/this.cell);z++) {
+            const key=x+','+z,arr=this.cells.get(key)??[]
+            arr.push({a,b,road,half:r.width/2});this.cells.set(key,arr)
+          }
+      }
+    })
+  }
+  hits(x:number,z:number,exclude=-1):RoadHit[] {
+    const list=this.cells.get(Math.floor(x/this.cell)+','+Math.floor(z/this.cell))??[]
+    const best=new Map<number,RoadHit>()
+    for(const s of list) {
+      if(s.road===exclude)continue
+      const dx=s.b.x-s.a.x,dz=s.b.z-s.a.z
+      const t=THREE.MathUtils.clamp(((x-s.a.x)*dx+(z-s.a.z)*dz)/(dx*dx+dz*dz||1),0,1)
+      const d=Math.hypot(x-s.a.x-t*dx,z-s.a.z-t*dz),old=best.get(s.road)
+      if(!old||d<old.distance) best.set(s.road,{distance:d,road:s.road,half:s.half})
+    }
+    return [...best.values()]
+  }
+  field(x:number,z:number) {return this.hits(x,z).reduce((d,h)=>Math.min(d,h.distance-h.half),100)}
+  ground(x:number,z:number) {
+    const field=this.field(x,z)
+    return terrainHeight(x,z)+.13*(1-THREE.MathUtils.smoothstep(field,0,1.2))
+  }
 }
