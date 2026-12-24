@@ -5,7 +5,7 @@ export interface CarSpec {
   name:string;type:string;color:number;maxSpeed:number;acceleration:number;grip:number;brake:number
   length:number;width:number;height:number;clearance:number;mass:number;aero:number
 }
-export type SignalMode='off'|'left'|'parking'|'right'
+export type SignalMode='off'|'left'|'hazard'|'right'
 export const CARS:CarSpec[]=[
   {name:'Sports Coupe',type:'Performance',color:0x27b9b0,maxSpeed:285,acceleration:8.2,grip:1.12,brake:12,length:4.5,width:1.88,height:1.34,clearance:.19,mass:1450,aero:.12},
   {name:'Muscle Car',type:'Torque / Drift',color:0xc96c39,maxSpeed:260,acceleration:9,grip:.91,brake:10,length:4.9,width:1.95,height:1.4,clearance:.21,mass:1800,aero:.07},
@@ -410,11 +410,10 @@ export class Vehicle {
     this.body.rotation.z=roll;this.body.rotation.x=pitch
     this.wheels.forEach((w,i)=>{w.steer.rotation.y=i<2?-steer:0;w.spin.rotation.x=spin})
     this.steering.rotation.z=-steer*2.7
-    const parking=signal==='parking'
-    this.brakeMat.emissiveIntensity=braking?3:parking||lights?.9:.15
-    this.lightMat.emissiveIntensity=lights?4:parking?1.8:.18
-    this.signalMats[0].emissiveIntensity=signal==='left'&&blink?4:.08
-    this.signalMats[1].emissiveIntensity=signal==='right'&&blink?4:.08
+    this.brakeMat.emissiveIntensity=braking?3:lights?.9:.15
+    this.lightMat.emissiveIntensity=lights?4:.18
+    this.signalMats[0].emissiveIntensity=(signal==='left'||signal==='hazard')&&blink?4:.08
+    this.signalMats[1].emissiveIntensity=(signal==='right'||signal==='hazard')&&blink?4:.08
     this.beams.visible=lights
     this.beams.children.forEach(c=>{if(c instanceof THREE.SpotLight)c.intensity=110})
     this.dialTime+=dt

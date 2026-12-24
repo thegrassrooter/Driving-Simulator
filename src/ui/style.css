@@ -40,7 +40,7 @@ h1,h2,p{margin:0}h1{font-size:clamp(54px,6.1vw,104px);line-height:.91;letter-spa
 .signal-controls button{background:#142329df;border:1px solid #ffffff35;border-radius:9px;padding:7px 11px;font-size:19px;line-height:1;color:#b4c6c4}
 .signal-controls kbd{font:600 10px system-ui;vertical-align:middle;margin-left:3px}
 .signal-controls button[aria-pressed="true"]{color:#ffca73;border-color:#ffb747;background:#382915;box-shadow:0 0 14px #ffb74755}
-.signal-controls button[data-signal="left"][aria-pressed="true"],.signal-controls button[data-signal="right"][aria-pressed="true"]{animation:indicator-blink 1s steps(1,end) infinite}
+.signal-controls button[aria-pressed="true"]{animation:indicator-blink 1s steps(1,end) infinite}
 @keyframes indicator-blink{50%{color:#ad8050;box-shadow:none;border-color:#72522e}}
 .sensitivity-list{display:grid;gap:20px}
 .sensitivity-list label{display:grid;gap:10px;font-size:14px}

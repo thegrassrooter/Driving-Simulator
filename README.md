@@ -23,7 +23,7 @@ Open the URL printed by Vite. For a production build, run `npm run build`; use `
 | Space | Handbrake |
 | Shift | Sport mode |
 | V | Toggle chase / cockpit camera |
-| Z / X / C | Left indicator / parking lights / right indicator; press again to turn off |
+| Z / X / C | Left indicator / hazard lights (both indicators blink) / right indicator; press again to turn off |
 | L | Headlights |
 | E | Exit or enter the parked car |
 | M | Open island atlas and mark a destination |

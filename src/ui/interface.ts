@@ -75,7 +75,7 @@ export class Interface {
         <div class="hud-actions"><button data-panel="atlas" title="Island atlas (M)">M <span>Atlas</span></button><button class="interact-button" data-action="interact">E <span>Exit car</span></button><button data-action="sound" title="Toggle sound">${icon('sound')}</button><button data-action="camera" title="Camera (V)">V <span>Camera</span></button><button data-panel="settings" title="Settings">⚙ <span>Settings</span></button><button data-action="pause">ESC <span>Pause</span></button></div>
         <div class="signal-controls" aria-label="Vehicle lights">
           <button data-signal="left" aria-pressed="false">← <kbd>Z</kbd></button>
-          <button data-signal="parking" aria-pressed="false">◉ <kbd>X</kbd></button>
+          <button data-signal="hazard" aria-label="Hazard lights" aria-pressed="false">△ <kbd>X</kbd></button>
           <button data-signal="right" aria-pressed="false">→ <kbd>C</kbd></button>
         </div>
         <div class="map-panel"><div class="map-heading"><span>ISLAND MAP</span><b>N ↑</b></div><canvas width="260" height="220"></canvas></div>
@@ -173,7 +173,7 @@ export class Interface {
       this.panel==='atlas'?this.atlas():this.panel==='garage'? this.garage() : this.panel==='quality'?
       `<p>Adjust rendering detail to suit your device.</p><div class="quality-list">${(['Low','Medium','High'] as Quality[]).map((q,i)=>`<button class="choice ${q===this.quality?'selected':''}" data-quality="${q}"><b>${q}</b><small>${['Reduced shadows and effects','Balanced resolution and lighting','Full shadows and bloom'][i]}</small></button>`).join('')}</div>` :
       `<p>Keyboard driving controls</p><div class="control-list">${[
-        ['W / ↑','Throttle'],['S / ↓','Brake / hold to reverse'],['A D / ← →','Steer'],['SPACE','Handbrake'],['SHIFT','Sport / run on foot'],['E','Exit / enter car'],['M','Island atlas'],['V','Switch camera'],['Z / X / C','Left / parking / right lights'],['L','Headlights'],['R','Reset on road'],['ESC','Pause / resume']
+        ['W / ↑','Throttle'],['S / ↓','Brake / hold to reverse'],['A D / ← →','Steer'],['SPACE','Handbrake'],['SHIFT','Sport / run on foot'],['E','Exit / enter car'],['M','Island atlas'],['V','Switch camera'],['Z / X / C','Left / hazard / right indicators'],['L','Headlights'],['R','Reset on road'],['ESC','Pause / resume']
       ].map(([k,v])=>`<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>`
     this.modal.innerHTML=`<div class="dialog"><button class="close" data-action="close" aria-label="Close">${icon('close')}</button><div class="eyebrow"><span class="line"></span> ${this.panel==='atlas'?'ISLAND DIRECTORY':this.panel==='garage'?'VEHICLE COLLECTION':'SETTINGS'}</div><h2>${this.panel==='atlas'?'Island Atlas':this.panel==='garage'?'Vehicle Garage':this.panel==='quality'?'Graphics Quality':this.panel==='settings'?'Control Settings':'Controls'}</h2>${content}</div>`
   }

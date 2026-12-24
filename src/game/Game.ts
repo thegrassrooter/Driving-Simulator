@@ -263,7 +263,7 @@ export class Game {
     if(k==='KeyM')this.ui.openAtlas()
     if(k==='KeyV')this.toggleCamera()
     if(k==='KeyZ')this.toggleSignal('left')
-    if(k==='KeyX')this.toggleSignal('parking')
+    if(k==='KeyX')this.toggleSignal('hazard')
     if(k==='KeyC')this.toggleSignal('right')
     if(k==='KeyL')this.lights=!this.lights
     if(k==='KeyR'&&!this.exploring) {this.physics.reset(this.world,this.physics.x,this.physics.z);this.initialized=false}
