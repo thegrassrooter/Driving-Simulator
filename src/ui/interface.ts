@@ -14,7 +14,8 @@ const icons:Record<string,string>={
   sound:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/>',
-  camera:'<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/>'
+  camera:'<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/>',
+  headlight:'<path d="M14 5c5 0 8 3 8 7s-3 7-8 7H9V5h5zM2 6l5-2M2 11l5-2M2 16l5-2M2 21l5-2"/>'
 }
 function icon(name:string) {return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]??''}</svg>`}
 const logo=`<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M5 32 16 8h8L13 32H5Zm15 0L31 8h5L25 32h-5Z" fill="currentColor"/><path d="m18 25 3-6h4l-3 6z" fill="currentColor"/></svg>`
@@ -77,6 +78,7 @@ export class Interface {
           <button data-signal="left" aria-pressed="false">← <kbd>Z</kbd></button>
           <button data-signal="hazard" aria-label="Hazard lights" aria-pressed="false">△ <kbd>X</kbd></button>
           <button data-signal="right" aria-pressed="false">→ <kbd>C</kbd></button>
+          <button class="headlight-toggle" data-action="headlights" title="Headlights (L)" aria-label="Headlights" aria-pressed="false">${icon('headlight')} <span>Headlights</span> <kbd>L</kbd></button>
         </div>
         <div class="map-panel"><div class="map-heading"><span>ISLAND MAP</span><b>N ↑</b></div><canvas width="260" height="220"></canvas></div>
         <div class="instrument"><div class="instrument-top"><span>TRANSMISSION</span><b class="gear">1</b></div>
@@ -113,6 +115,7 @@ export class Interface {
         case 'menu':this.actions.menu();break
         case 'sound':this.soundOn=this.actions.sound();el.classList.toggle('muted',!this.soundOn);break
         case 'camera':root.dispatchEvent(new CustomEvent('togglecamera'));break
+        case 'headlights':root.dispatchEvent(new CustomEvent('toggleheadlights'));break
         case 'pause':root.dispatchEvent(new CustomEvent('pausegame'));break
       }
     })
@@ -147,6 +150,9 @@ export class Interface {
   }
   setSignal(s:SignalMode) {
     this.root.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.signal===s)))
+  }
+  setHeadlights(on:boolean) {
+    this.root.querySelector('.headlight-toggle')!.setAttribute('aria-pressed',String(on))
   }
   setSensitivity(s:Sensitivity) {this.sensitivity={...s}}
   notice(message:string) {

@@ -117,7 +117,7 @@ export class DrivingPhysics {
       if(d<radius+.12 && d>1e-5) collide(ax/d,az/d,radius+.12-d)
     }
     this.roll=approach(this.roll,clamp(-lateralAccel*.012,-.11,.11),5,dt)
-    this.pitch=approach(this.pitch,clamp(-longitudinal*.009,-.075,.075),5,dt)
+    this.pitch=approach(this.pitch,clamp(longitudinal*.009,-.075,.075),5,dt)
     this.spin-=this.u*dt/.34
   }
   get y() { return height(this.x,this.z)+.29 }

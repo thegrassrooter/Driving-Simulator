@@ -89,6 +89,7 @@ export class Game {
       sound:()=>this.audio.toggle(),panel:()=>{this.keys.clear()}
     })
     uiRoot.addEventListener('togglecamera',()=>this.toggleCamera())
+    uiRoot.addEventListener('toggleheadlights',()=>this.toggleHeadlights())
     uiRoot.addEventListener('pausegame',()=>this.pause())
     uiRoot.addEventListener('interactgame',()=>this.interact())
     let q:Quality='High'
@@ -199,6 +200,11 @@ export class Game {
     this.signal=this.signal===s?'off':s
     this.ui.setSignal(this.signal)
   }
+  private toggleHeadlights() {
+    if(this.mode!=='driving'||this.exploring)return
+    this.lights=!this.lights
+    this.ui.setHeadlights(this.lights)
+  }
   private resize() {
     const w=window.innerWidth,h=window.innerHeight
     const ratio=Math.min(window.devicePixelRatio,this.quality==='High'?1.75:this.quality==='Medium'?1.25:1)
@@ -218,7 +224,7 @@ export class Game {
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
     this.exploring=false;this.ui.setExploring(false)
-    this.signal='off';this.lights=false;this.ui.setSignal('off')
+    this.signal='off';this.lights=false;this.ui.setSignal('off');this.ui.setHeadlights(false)
     this.physics.reset(this.world)
     this.ui.setMode(this.mode);this.ui.open(null);this.initialized=false
   }
@@ -265,7 +271,7 @@ export class Game {
     if(k==='KeyZ')this.toggleSignal('left')
     if(k==='KeyX')this.toggleSignal('hazard')
     if(k==='KeyC')this.toggleSignal('right')
-    if(k==='KeyL')this.lights=!this.lights
+    if(k==='KeyL')this.toggleHeadlights()
     if(k==='KeyR'&&!this.exploring) {this.physics.reset(this.world,this.physics.x,this.physics.z);this.initialized=false}
   }
   private input():Input {
