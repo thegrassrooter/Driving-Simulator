@@ -35,3 +35,23 @@ h1,h2,p{margin:0}h1{font-size:clamp(54px,6.1vw,104px);line-height:.91;letter-spa
 @media(max-height:700px){.menu-content{padding-top:24px}h1{font-size:clamp(48px,7.7vh,85px);margin:12px 0 9px}.byline{margin-bottom:16px}.menu-options{gap:5px;margin-top:8px}.menu-options button{min-height:43px;padding:5px 10px}.primary{min-height:46px}.option-icon{width:29px;height:29px}}
 @media(max-width:700px){.topbar,.menu-footer{left:5%;right:5%}.top-meta{font-size:8px}.brand{font-size:9px}.brand-mark{width:32px;height:32px}.menu-content{margin-left:6%;width:min(300px,65vw)}h1{font-size:clamp(44px,10vw,70px)}.menu-shade{background:linear-gradient(90deg,#13232bdc,#13232b88 52%,transparent),linear-gradient(0deg,#13232b88,transparent 30%)}.vehicle-tag{bottom:8%}.menu-footer span:last-child,.hud-hint,.hud-actions span{display:none}}
 .ui-root button,.ui-root .modal-wrap,.ui-root .pause-wrap{pointer-events:auto}
+/* Driving controls and exploration overlays */
+.signal-controls{position:absolute;top:4%;left:50%;transform:translateX(-50%);display:flex;gap:5px}
+.signal-controls button{background:#142329df;border:1px solid #ffffff35;border-radius:9px;padding:7px 11px;font-size:19px;line-height:1;color:#b4c6c4}
+.signal-controls kbd{font:600 10px system-ui;vertical-align:middle;margin-left:3px}
+.signal-controls button[aria-pressed="true"]{color:#ffca73;border-color:#ffb747;background:#382915;box-shadow:0 0 14px #ffb74755}
+.signal-controls button[data-signal="left"][aria-pressed="true"],.signal-controls button[data-signal="right"][aria-pressed="true"]{animation:indicator-blink 1s steps(1,end) infinite}
+@keyframes indicator-blink{50%{color:#ad8050;box-shadow:none;border-color:#72522e}}
+.sensitivity-list{display:grid;gap:20px}
+.sensitivity-list label{display:grid;gap:10px;font-size:14px}
+.sensitivity-list label span{display:flex;justify-content:space-between;gap:10px}
+.sensitivity-list output{color:var(--accent);font-variant-numeric:tabular-nums}
+.sensitivity-list input{width:100%;accent-color:var(--accent);cursor:pointer}
+.modal-wrap{z-index:6}
+.notice,.waypoint-readout,.foot-hint{position:absolute;background:#142329df;border:1px solid #ffffff30;border-radius:9px;padding:10px 15px;color:#eaf6ef;font-size:13px}
+.notice{top:17%;left:50%;transform:translateX(-50%)}
+.waypoint-readout{top:11%;left:3%;color:#f4c76f}
+.foot-hint{bottom:5%;left:50%;transform:translateX(-50%);white-space:nowrap}
+.foot-hint span{color:#b8c9c5}
+@media(max-width:1000px){.signal-controls{top:13%}.hud-actions{gap:3px}.hud-actions button{padding:8px}.hud-actions span{display:none}}
+@media(max-width:700px){.hud-location b{font-size:12px}.hud-actions{top:auto;bottom:31%;right:3%}.signal-controls{top:12%}.foot-hint{font-size:10px}.menu-content .menu-options{gap:4px}}

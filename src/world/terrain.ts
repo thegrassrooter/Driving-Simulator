@@ -6,7 +6,10 @@ export function height(x:number,z:number) {
   const coast=THREE.MathUtils.smoothstep(r,.89,1.02)
   const mountain=61*Math.exp(-(((x-175)/115)**2+((z+65)/145)**2))
   const hills=2.2*Math.sin(x*.025)*Math.cos(z*.026)*THREE.MathUtils.smoothstep(x,-80,120)
-  return (mountain+hills)*(1-coast)-5*coast
+  // Keep inland valleys above the water plane, including beneath roads.
+  const raw=mountain+hills, floor=.85
+  const land=.5*(raw+floor+Math.sqrt((raw-floor)**2+.16))
+  return land*(1-coast)-5*coast
 }
 // Match the triangles of the terrain mesh so tires meet the rendered surface.
 export function terrainHeight(x:number,z:number) {
@@ -81,9 +84,33 @@ export class RoadNetwork {
     }
     return [...best.values()]
   }
-  field(x:number,z:number) {return this.hits(x,z).reduce((d,h)=>Math.min(d,h.distance-h.half),100)}
+  field(x:number,z:number) {
+    let d=100
+    // Round the corners where two road corridors meet.
+    for(const hit of this.hits(x,z)) {
+      const b=hit.distance-hit.half,k=4,h=THREE.MathUtils.clamp(.5+.5*(b-d)/k,0,1)
+      d=THREE.MathUtils.lerp(b,d,h)-k*h*(1-h)
+    }
+    return d
+  }
   ground(x:number,z:number) {
     const field=this.field(x,z)
     return terrainHeight(x,z)+.13*(1-THREE.MathUtils.smoothstep(field,0,1.2))
   }
+}
+
+export function sidewalkTop(x:number,z:number) {
+  let ramp=1
+  for(const jx of [-345,-265,-185,-85])for(const jz of [-135,-55,25,105]) {
+    const dx=Math.abs(x-jx),dz=Math.abs(z-jz)
+    // Lower the curb at the ends of each pedestrian crossing.
+    const near=Math.min(Math.hypot(dx-10,dz-6.5),Math.hypot(dx-6,dz-10))
+    ramp=Math.min(ramp,THREE.MathUtils.smoothstep(near,1.2,3.2))
+  }
+  return terrainHeight(x,z)+.15+.085*ramp
+}
+export function sidewalkHeight(x:number,z:number,network:RoadNetwork) {
+  const d=network.field(x,z)
+  if(x< -420||x> -74||z< -146||z>116||d<.05||d>3.2)return undefined
+  return sidewalkTop(x,z)
 }

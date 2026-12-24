@@ -22,13 +22,16 @@ Open the URL printed by Vite. For a production build, run `npm run build`; use `
 | A D / ← → | Steer |
 | Space | Handbrake |
 | Shift | Sport mode |
-| C | Toggle chase / cockpit camera |
+| V | Toggle chase / cockpit camera |
+| Z / X / C | Left indicator / parking lights / right indicator; press again to turn off |
 | L | Headlights |
+| E | Exit or enter the parked car |
+| M | Open island atlas and mark a destination |
 | R | Reset to the nearest road |
 | Esc | Pause / resume |
 | Mouse drag | Orbit or look around |
 
-The island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Five vehicles have different speed, grip, braking and acceleration characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. A WebGL capable browser with hardware acceleration is recommended.
+The island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Park near a landmark and press E to explore on foot with WASD; hold Shift to run and drag to look. The atlas lists destinations and can mark one on the map. Five vehicles have distinct body designs and driving characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. Open Settings from the menu or HUD to adjust steering and look sensitivity. Preferences are saved in your browser. A WebGL capable browser with hardware acceleration is recommended.
 
 ## GitHub Pages
 

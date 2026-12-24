@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { asphalt } from './materials'
-import { terrainHeight, type Road, type RoadNetwork } from './terrain'
+import { terrainHeight, sidewalkTop, type Road, type RoadNetwork } from './terrain'
 
 // Clip one shared surface to the union of all road corridors. Junctions are
 // continuous asphalt and markings stop before crossing another road.
@@ -67,16 +67,63 @@ export function buildRoadSurface(group:THREE.Group, roads:Road[], network:RoadNe
     const near=network.hits(mx,mz,ri).some(h=>h.distance<h.half+5)
     if(near)continue
     if(i%4<2) for(const off of r.width>18?[-5.2,0,5.2]:[0])stripe(a,b,off,.065)
-    if(ri!==0 && mx< -90 && mz<110 && mz> -140) {
-      const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len
-      for(const s of [-1,1]) {
-        const inner=s*r.width/2,outer=s*(r.width/2+1.8)
-        const c=[[a.x+nx*inner,a.z+nz*inner],[a.x+nx*outer,a.z+nz*outer],
-          [b.x+nx*outer,b.z+nz*outer],[b.x+nx*inner,b.z+nz*inner]]
-        quad(walks,c,.23)
+  }
+  // Build the sidewalk as a continuous band around the union of streets.
+  // Clipping both edges rounds the corners and keeps every crossing clear.
+  type WalkPoint={x:number;z:number;d:number}
+  function clipBand(poly:WalkPoint[],level:number,keepAbove:boolean):WalkPoint[] {
+    const out:WalkPoint[]=[]
+    for(let i=0;i<poly.length;i++) {
+      const a=poly[i],b=poly[(i+1)%poly.length]
+      const ina=keepAbove?a.d>=level:a.d<=level,inb=keepAbove?b.d>=level:b.d<=level
+      if(ina)out.push(a)
+      if(ina!==inb) {
+        const t=(level-a.d)/(b.d-a.d)
+        out.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,d:level})
+      }
+    }
+    return out
+  }
+  const curbs:number[]=[]
+  const spacing=1
+  const walkFields=new Map<string,number>()
+  function walkSample(x:number,z:number) {
+    const key=x+','+z
+    let d=walkFields.get(key)
+    if(d===undefined){d=network.field(x,z);walkFields.set(key,d)}
+    return {x,z,d}
+  }
+  for(let x=-420;x< -74;x+=spacing)for(let z=-146;z<116;z+=spacing) {
+    const a=walkSample(x,z),b=walkSample(x,z+spacing)
+    const c=walkSample(x+spacing,z+spacing),d=walkSample(x+spacing,z)
+    if(Math.min(a.d,b.d,c.d,d.d)>3.2||Math.max(a.d,b.d,c.d,d.d)<.05)continue
+    for(const tri of [[a,b,d],[b,c,d]]) {
+      const poly=clipBand(clipBand(tri,.05,true),3.2,false)
+      for(let i=1;i<poly.length-1;i++)for(const p of [poly[0],poly[i],poly[i+1]])
+        walks.push(p.x,sidewalkTop(p.x,p.z),p.z)
+      for(let i=0;i<poly.length;i++) {
+        const a=poly[i],b=poly[(i+1)%poly.length]
+        if(Math.abs(a.d-.05)>.001||Math.abs(b.d-.05)>.001)continue
+        const av=[a.x,sidewalkTop(a.x,a.z),a.z],bv=[b.x,sidewalkTop(b.x,b.z),b.z]
+        const al=[a.x,terrainHeight(a.x,a.z)+.13,a.z],bl=[b.x,terrainHeight(b.x,b.z)+.13,b.z]
+        curbs.push(...av,...al,...bl,...av,...bl,...bv)
       }
     }
   }
+  // Crosswalks link the lowered corners without painting over intersections.
+  for(const x of [-345,-265,-185,-85])for(const z of [-135,-55,25,105])
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const cx=x+dx*11,cz=z+dz*11
+      if(network.field(cx,cz)>-3)continue
+      for(let k=-3;k<=3;k++) {
+        const px=cx-dz*k*1.25,pz=cz+dx*k*1.25
+        const corners=[[-.95,-.29],[.95,-.29],[.95,.29],[-.95,.29]].map(([a,b])=>
+          [px+dx*a-dz*b,pz+dz*a+dx*b])
+        if(corners.some(([a,b])=>network.field(a,b)>-.2))continue
+        quad(lines,corners,.165)
+        for(let i=0;i<6;i++)lineColors.push(.82,.83,.74)
+      }
+    }
   function addFlat(v:number[],mat:THREE.Material,colors?:number[]) {
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3))
     if(colors)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
@@ -85,4 +132,5 @@ export function buildRoadSurface(group:THREE.Group, roads:Road[], network:RoadNe
   }
   addFlat(lines,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1}),lineColors)
   addFlat(walks,new THREE.MeshStandardMaterial({color:0x9a9b90,roughness:1,side:THREE.DoubleSide}))
+  addFlat(curbs,new THREE.MeshStandardMaterial({color:0x85877d,roughness:1,side:THREE.DoubleSide}))
 }

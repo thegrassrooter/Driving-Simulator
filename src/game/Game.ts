@@ -5,14 +5,18 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { World } from '../world/World'
 import { height } from '../world/terrain'
-import { CARS, Vehicle } from '../vehicles/Vehicle'
+import { CARS, Vehicle, type SignalMode } from '../vehicles/Vehicle'
 import { DrivingPhysics, type Input } from './DrivingPhysics'
+import { Explorer } from './Explorer'
 import { EngineAudio } from '../audio/EngineAudio'
-import { Interface, type Mode, type Quality } from '../ui/interface'
+import { Interface, type Mode, type Quality, type Sensitivity, type SensitivityKey } from '../ui/interface'
 
 export class Game {
   private scene=new THREE.Scene()
   private camera=new THREE.PerspectiveCamera(62,1,.06,5500)
+  private rearCamera=new THREE.PerspectiveCamera(48,256/96,.12,1600)
+  private rearTarget=new THREE.WebGLRenderTarget(256,96)
+  private lastMirror=-1
   private renderer:THREE.WebGLRenderer
   private composer:EffectComposer
   private bloom:UnrealBloomPass
@@ -20,6 +24,8 @@ export class Game {
   private world:World
   private vehicle=new Vehicle(CARS[0])
   private physics=new DrivingPhysics()
+  private explorer=new Explorer()
+  private exploring=false
   private audio=new EngineAudio()
   private ui:Interface
   private mode:Mode='menu'
@@ -27,6 +33,8 @@ export class Game {
   private selected=0
   private cockpit=false
   private lights=false
+  private signal:SignalMode='off'
+  private sensitivity:Sensitivity={steering:.65,look:.75}
   private keys=new Set<string>()
   private last=0
   private elapsed=0
@@ -63,6 +71,7 @@ export class Game {
     this.makeEnvironment()
     this.world=new World(this.scene)
     this.scene.add(this.vehicle.root,this.camera)
+    this.bindMirrors()
     this.composer=new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene,this.camera))
     this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.28,.45,.9)
@@ -73,15 +82,23 @@ export class Game {
     root.appendChild(uiRoot)
     // The overlay owns pointer events; the canvas remains available for camera dragging.
     uiRoot.className='ui-root'
-    this.ui=new Interface(uiRoot,this.world.roads,{
+    this.ui=new Interface(uiRoot,this.world.roads,this.world.landmarks,{
       drive:()=>this.drive(),resume:()=>this.drive(),menu:()=>this.menu(),
       select:i=>this.select(i),quality:q=>this.setQuality(q),
-      sound:()=>this.audio.toggle(),panel:()=>{}
+      sensitivity:(key,value)=>this.setSensitivity(key,value),signal:s=>this.toggleSignal(s),
+      sound:()=>this.audio.toggle(),panel:()=>{this.keys.clear()}
     })
     uiRoot.addEventListener('togglecamera',()=>this.toggleCamera())
     uiRoot.addEventListener('pausegame',()=>this.pause())
+    uiRoot.addEventListener('interactgame',()=>this.interact())
     let q:Quality='High'
-    try { const stored=localStorage.getItem('ds-quality'); if(stored==='Low'||stored==='Medium'||stored==='High') q=stored } catch {}
+    try {
+      const stored=localStorage.getItem('ds-quality'); if(stored==='Low'||stored==='Medium'||stored==='High') q=stored
+      const saved=JSON.parse(localStorage.getItem('ds-sensitivity')??'{}') as Partial<Sensitivity>
+      for(const key of ['steering','look'] as SensitivityKey[])
+        if(typeof saved[key]==='number'&&Number.isFinite(saved[key]))this.sensitivity[key]=THREE.MathUtils.clamp(saved[key]!, .25,1.5)
+    } catch {}
+    this.ui.setSensitivity(this.sensitivity)
     this.setQuality(q)
     this.resizeObserver=new ResizeObserver(()=>this.resize())
     this.resizeObserver.observe(root)
@@ -97,9 +114,14 @@ export class Game {
     canvas.addEventListener('pointermove',e=>{
       if(!this.dragging)return
       const dx=e.clientX-this.pointerX,dy=e.clientY-this.pointerY
-      if(this.mode==='menu') this.orbit-=dx*.006
-      else this.look=THREE.MathUtils.clamp(this.look-dx*.008,-1.8,1.8)
-      this.lookY=THREE.MathUtils.clamp(this.lookY+dy*.006,-.5,.8)
+      if(this.mode==='driving'&&this.exploring) {
+        this.explorer.yaw+=dx*.0045*this.sensitivity.look
+        this.explorer.pitch=THREE.MathUtils.clamp(this.explorer.pitch-dy*.0045*this.sensitivity.look,-1.35,1.35)
+      } else {
+        if(this.mode==='menu') this.orbit-=dx*.006*this.sensitivity.look
+        else this.look=THREE.MathUtils.clamp(this.look+dx*.006*this.sensitivity.look,-1.8,1.8)
+        this.lookY=THREE.MathUtils.clamp(this.lookY-dy*.0045*this.sensitivity.look,-.5,.8)
+      }
       this.pointerX=e.clientX;this.pointerY=e.clientY
     })
     canvas.addEventListener('pointerup',()=>this.dragging=false)
@@ -133,7 +155,27 @@ export class Game {
     })
     this.selected=i;this.vehicle=new Vehicle(CARS[i])
     this.scene.add(this.vehicle.root)
+    this.bindMirrors()
     this.ui.setCar(i)
+  }
+  private bindMirrors() {
+    this.rearTarget.texture.repeat.x=-1
+    this.rearTarget.texture.offset.x=1
+    this.vehicle.mirrorMaterial.map=this.rearTarget.texture
+    this.vehicle.mirrorMaterial.needsUpdate=true
+    this.lastMirror=-1
+  }
+  private updateMirrors() {
+    if(this.mode==='menu'||!this.cockpit||this.exploring||this.elapsed-this.lastMirror<.2)return
+    this.lastMirror=this.elapsed
+    const car=this.vehicle, q=car.root.quaternion
+    this.rearCamera.position.copy(new THREE.Vector3(0,car.spec.height*.83,0).applyQuaternion(q).add(car.root.position))
+    this.rearCamera.up.set(0,1,0).applyQuaternion(q)
+    this.rearCamera.lookAt(new THREE.Vector3(0,car.spec.height*.83,20).applyQuaternion(q).add(car.root.position))
+    const target=this.renderer.getRenderTarget(), shadows=this.renderer.shadowMap.autoUpdate
+    car.root.visible=false;this.renderer.shadowMap.autoUpdate=false
+    this.renderer.setRenderTarget(this.rearTarget);this.renderer.render(this.scene,this.rearCamera)
+    this.renderer.setRenderTarget(target);this.renderer.shadowMap.autoUpdate=shadows;car.root.visible=true
   }
   private setQuality(q:Quality) {
     this.quality=q
@@ -147,6 +189,15 @@ export class Game {
     this.ui?.setQuality(q)
     try {localStorage.setItem('ds-quality',q)} catch {}
     this.resize()
+  }
+  private setSensitivity(key:SensitivityKey,value:number) {
+    this.sensitivity[key]=THREE.MathUtils.clamp(value,.25,1.5)
+    try {localStorage.setItem('ds-sensitivity',JSON.stringify(this.sensitivity))} catch {}
+  }
+  private toggleSignal(s:Exclude<SignalMode,'off'>) {
+    if(this.mode!=='driving'||this.exploring)return
+    this.signal=this.signal===s?'off':s
+    this.ui.setSignal(this.signal)
   }
   private resize() {
     const w=window.innerWidth,h=window.innerHeight
@@ -166,17 +217,40 @@ export class Game {
   }
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
+    this.exploring=false;this.ui.setExploring(false)
+    this.signal='off';this.lights=false;this.ui.setSignal('off')
     this.physics.reset(this.world)
     this.ui.setMode(this.mode);this.ui.open(null);this.initialized=false
   }
   private toggleCamera() {
-    if(this.mode!=='driving')return
+    if(this.mode!=='driving'||this.exploring)return
     this.cockpit=!this.cockpit;this.look=0;this.lookY=0;this.initialized=false
+  }
+  private interact() {
+    if(this.mode!=='driving'||this.ui.activePanel)return
+    const p=this.physics
+    if(this.exploring) {
+      if(Math.hypot(this.explorer.x-p.x,this.explorer.z-p.z)>4) {
+        this.ui.notice('Move closer to your car to enter.');return
+      }
+      this.exploring=false;this.initialized=false
+      this.ui.notice('Entered vehicle')
+    } else {
+      if(Math.abs(p.u)>1.5) {this.ui.notice('Stop the car before exiting.');return}
+      if(!this.explorer.exit(p.x,p.z,p.yaw,this.world)) {this.ui.notice('No room to exit here.');return}
+      p.u=0;p.lateral=0;p.yawRate=0
+      this.exploring=true;this.ui.notice('On foot · Drag to look around')
+    }
+    this.keys.clear();this.ui.setExploring(this.exploring)
   }
   private key(e:KeyboardEvent,down:boolean) {
     const k=e.code
-    if(this.mode==='driving' && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'].includes(k)) e.preventDefault()
     if(!down) {this.keys.delete(k);return}
+    if(this.ui.activePanel) {
+      if(!e.repeat&&(k==='Escape'||k==='KeyM'))this.ui.open(null)
+      return
+    }
+    if(this.mode==='driving' && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'].includes(k)) e.preventDefault()
     this.keys.add(k)
     if(e.repeat)return
     if(k==='Escape') {
@@ -185,9 +259,14 @@ export class Game {
       else if(this.mode==='paused') this.drive()
     }
     if(this.mode!=='driving')return
-    if(k==='KeyC')this.toggleCamera()
+    if(k==='KeyE')this.interact()
+    if(k==='KeyM')this.ui.openAtlas()
+    if(k==='KeyV')this.toggleCamera()
+    if(k==='KeyZ')this.toggleSignal('left')
+    if(k==='KeyX')this.toggleSignal('parking')
+    if(k==='KeyC')this.toggleSignal('right')
     if(k==='KeyL')this.lights=!this.lights
-    if(k==='KeyR') {this.physics.reset(this.world,this.physics.x,this.physics.z);this.initialized=false}
+    if(k==='KeyR'&&!this.exploring) {this.physics.reset(this.world,this.physics.x,this.physics.z);this.initialized=false}
   }
   private input():Input {
     const has=(...k:string[])=>k.some(v=>this.keys.has(v))
@@ -197,12 +276,20 @@ export class Game {
   private cameraUpdate(dt:number) {
     const p=this.physics, car=this.vehicle, speed=Math.abs(p.u)
     const pos=car.root.position
+    if(this.mode!=='menu'&&this.exploring) {
+      const f=this.explorer,cp=Math.cos(f.pitch)
+      this.camera.position.set(f.x,f.y+1.65,f.z)
+      this.camera.up.set(0,1,0)
+      this.camera.lookAt(f.x+Math.sin(f.yaw)*cp,f.y+1.65+Math.sin(f.pitch),f.z-Math.cos(f.yaw)*cp)
+      this.camera.fov=68;this.camera.updateProjectionMatrix();this.initialized=false
+      return
+    }
     if(this.mode!=='menu' && this.cockpit) {
       // The camera sits inside the actual furnished cabin.
       const q=car.root.quaternion
-      this.camera.position.copy(new THREE.Vector3(-car.spec.width*.195,car.spec.height*.82,car.spec.length*.07)
+      this.camera.position.copy(new THREE.Vector3(-car.spec.width*.195,car.spec.height*.76,car.spec.length*.07)
         .applyQuaternion(q).add(pos))
-      const direction=new THREE.Vector3(-Math.sin(this.look),this.lookY,-Math.cos(this.look)).applyQuaternion(q)
+      const direction=new THREE.Vector3(Math.sin(this.look),this.lookY,-Math.cos(this.look)).applyQuaternion(q)
       this.camera.up.set(0,1,0).applyQuaternion(q)
       this.camera.lookAt(this.camera.position.clone().add(direction))
       this.camera.fov=68;this.camera.updateProjectionMatrix()
@@ -221,6 +308,7 @@ export class Game {
     } else {
       const a=p.yaw+this.look, f=new THREE.Vector3(Math.sin(a),0,-Math.cos(a))
       desired=pos.clone().addScaledVector(f,-(6.3+speed*.075)).add(new THREE.Vector3(0,2.55+speed*.012+this.lookY*3,0))
+      desired.y-=this.lookY*6
       desired.y=Math.max(desired.y,height(desired.x,desired.z)+1)
       target=pos.clone().addScaledVector(f,2.4+speed*.045).add(new THREE.Vector3(0,.72,0))
       this.camera.fov=62+Math.min(speed*.13,12)
@@ -233,19 +321,22 @@ export class Game {
     const dt=this.last?Math.min((t-this.last)/1000,.08):1/60
     this.last=t;this.elapsed+=dt
     const input=this.input()
-    if(this.mode==='driving') {
+    if(this.mode==='driving'&&!this.ui.activePanel&&this.exploring) {
+      this.explorer.step(dt,this.keys,this.world)
+    } else if(this.mode==='driving'&&!this.ui.activePanel) {
       this.accumulator+=dt
-      while(this.accumulator>=1/120) {this.physics.step(1/120,input,CARS[this.selected],this.world);this.accumulator-=1/120}
+      while(this.accumulator>=1/120) {this.physics.step(1/120,input,CARS[this.selected],this.world,this.sensitivity.steering);this.accumulator-=1/120}
     } else this.accumulator=0
     const p=this.physics,car=this.vehicle
     car.ground(p.x,p.z,p.yaw,(x,z)=>this.world.network.ground(x,z))
-    car.animate(p.steer,p.roll,p.pitch,p.spin,input.brake,this.lights,p.rpm,p.u,dt)
+    car.animate(p.steer,p.roll,p.pitch,p.spin,input.brake,this.lights,p.rpm,p.u,dt,this.signal,Math.floor(this.elapsed*2)%2===0)
     this.world.update(this.elapsed)
     this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
     this.sun.target.position.copy(car.root.position)
     this.cameraUpdate(dt)
-    this.audio.update(p.rpm,input.throttle,this.mode==='driving')
-    if(this.mode==='driving' && (this.hudTimer+=dt)>.09) {this.ui.update(p);this.hudTimer=0}
+    this.updateMirrors()
+    this.audio.update(p.rpm,input.throttle,this.mode==='driving'&&!this.exploring)
+    if(this.mode==='driving' && (this.hudTimer+=dt)>.09) {this.ui.update(p,this.exploring?this.explorer:undefined);this.hudTimer=0}
     if(this.quality==='High') this.composer.render()
     else this.renderer.render(this.scene,this.camera)
     requestAnimationFrame(n=>this.frame(n))

@@ -21,11 +21,11 @@ export class DrivingPhysics {
     this.x=bx;this.z=bz;this.yaw=angle;this.u=0;this.lateral=0;this.yawRate=0;this.steer=0
     this.rpm=900;this.gear=1;this.roll=0;this.pitch=0;this.slip=0;this.reverseTimer=0;this.shiftTimer=0
   }
-  step(dt:number, input:Input, car:CarSpec, world:World) {
+  step(dt:number, input:Input, car:CarSpec, world:World, sensitivity=.65) {
     const speed=Math.abs(this.u)
     const steerMax=.58/(1+speed*.018)
-    const target=(Number(input.right)-Number(input.left))*steerMax
-    this.steer=approach(this.steer,target,8,dt)
+    const target=(Number(input.right)-Number(input.left))*steerMax*Math.min(1.35,sensitivity)
+    this.steer=approach(this.steer,target,5+5*sensitivity,dt)
     if(input.brake && speed<.65 && !input.throttle) this.reverseTimer+=dt
     else this.reverseTimer=0
     if(this.reverseTimer>.35) this.gear=-1
@@ -100,7 +100,7 @@ export class DrivingPhysics {
       if(r> .998) {this.x*=.998/r;this.z*=.998/r}
     }
     const radius=car.width*.48
-    for(const o of world.obstacles) {
+    for(const o of world.drivingObstacles) {
       const dx=this.x-o.x,dz=this.z-o.z,px=clamp(dx,-o.hx,o.hx),pz=clamp(dz,-o.hz,o.hz)
       const ax=dx-px,az=dz-pz,d=Math.hypot(ax,az)
       if(d<radius) {
