@@ -8,6 +8,7 @@ import { height } from '../world/terrain'
 import { CARS, Vehicle, type SignalMode } from '../vehicles/Vehicle'
 import { DrivingPhysics, type Input } from './DrivingPhysics'
 import { Explorer } from './Explorer'
+import { DriverMotion } from './DriverMotion'
 import { EngineAudio } from '../audio/EngineAudio'
 import { Interface, type Mode, type Quality, type Sensitivity, type SensitivityKey } from '../ui/interface'
 
@@ -25,6 +26,7 @@ export class Game {
   private vehicle=new Vehicle(CARS[0])
   private physics=new DrivingPhysics()
   private explorer=new Explorer()
+  private motion=new DriverMotion(this.scene)
   private exploring=false
   private audio=new EngineAudio()
   private ui:Interface
@@ -154,7 +156,7 @@ export class Game {
     this.vehicle.root.traverse(o=>{
       if(o instanceof THREE.Mesh) o.geometry.dispose()
     })
-    this.selected=i;this.vehicle=new Vehicle(CARS[i])
+    this.selected=i;this.vehicle=new Vehicle(CARS[i]);this.motion.reset()
     this.scene.add(this.vehicle.root)
     this.bindMirrors()
     this.ui.setCar(i)
@@ -223,6 +225,7 @@ export class Game {
   }
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
+    this.motion.reset();this.vehicle.door.rotation.y=0
     this.exploring=false;this.ui.setExploring(false)
     this.signal='off';this.lights=false;this.ui.setSignal('off');this.ui.setHeadlights(false)
     this.physics.reset(this.world)
@@ -233,21 +236,18 @@ export class Game {
     this.cockpit=!this.cockpit;this.look=0;this.lookY=0;this.initialized=false
   }
   private interact() {
-    if(this.mode!=='driving'||this.ui.activePanel)return
+    if(this.mode!=='driving'||this.ui.activePanel||this.motion.transitioning)return
     const p=this.physics
-    if(this.exploring) {
-      if(Math.hypot(this.explorer.x-p.x,this.explorer.z-p.z)>4) {
-        this.ui.notice('Move closer to your car to enter.');return
+    if(this.motion.state==='walking') {
+      if(!this.motion.beginEnter(this.vehicle,this.world,p.yaw,this.explorer)) {
+        this.ui.notice('Move to the driver’s door to enter.');return
       }
-      this.exploring=false;this.initialized=false
-      this.ui.notice('Entered vehicle')
     } else {
       if(Math.abs(p.u)>1.5) {this.ui.notice('Stop the car before exiting.');return}
-      if(!this.explorer.exit(p.x,p.z,p.yaw,this.world)) {this.ui.notice('No room to exit here.');return}
+      if(!this.motion.beginExit(this.vehicle,this.world,p.yaw)) {this.ui.notice('No room to open the driver’s door.');return}
       p.u=0;p.lateral=0;p.yawRate=0
-      this.exploring=true;this.ui.notice('On foot · Drag to look around')
     }
-    this.keys.clear();this.ui.setExploring(this.exploring)
+    this.keys.clear();this.initialized=false
   }
   private key(e:KeyboardEvent,down:boolean) {
     const k=e.code
@@ -265,7 +265,7 @@ export class Game {
       else if(this.mode==='paused') this.drive()
     }
     if(this.mode!=='driving')return
-    if(k==='KeyE')this.interact()
+    if(k==='KeyP'||k==='KeyE')this.interact()
     if(k==='KeyM')this.ui.openAtlas()
     if(k==='KeyV')this.toggleCamera()
     if(k==='KeyZ')this.toggleSignal('left')
@@ -282,19 +282,27 @@ export class Game {
   private cameraUpdate(dt:number) {
     const p=this.physics, car=this.vehicle, speed=Math.abs(p.u)
     const pos=car.root.position
-    if(this.mode!=='menu'&&this.exploring) {
-      const f=this.explorer,cp=Math.cos(f.pitch)
-      this.camera.position.set(f.x,f.y+1.65,f.z)
-      this.camera.up.set(0,1,0)
-      this.camera.lookAt(f.x+Math.sin(f.yaw)*cp,f.y+1.65+Math.sin(f.pitch),f.z-Math.cos(f.yaw)*cp)
-      this.camera.fov=68;this.camera.updateProjectionMatrix();this.initialized=false
-      return
+    if(this.mode!=='menu'&&(this.motion.transitioning||this.exploring)) {
+      const driver=this.motion.driver.root
+      let desired:THREE.Vector3,target:THREE.Vector3
+      if(this.motion.transitioning) {
+        desired=car.body.localToWorld(new THREE.Vector3(-car.spec.width/2-3,1.65,car.spec.length*.55))
+        target=driver.position.clone().add(new THREE.Vector3(0,.25*car.driverScale,0))
+      } else {
+        const f=this.explorer,forward=new THREE.Vector3(Math.sin(f.yaw),0,-Math.cos(f.yaw))
+        target=driver.position.clone().addScaledVector(forward,.65).add(new THREE.Vector3(0,.40*car.driverScale+Math.sin(f.pitch)*1.8,0))
+        desired=driver.position.clone().addScaledVector(forward,-3.3*Math.cos(f.pitch)).add(new THREE.Vector3(0,.65-Math.sin(f.pitch)*2,0))
+        desired.y=Math.max(desired.y,height(desired.x,desired.z)+.4)
+      }
+      if(!this.initialized){this.camPos.copy(this.camera.position);this.camTarget.copy(target);this.initialized=true}
+      this.camPos.lerp(desired,1-Math.exp(-6*dt));this.camTarget.lerp(target,1-Math.exp(-8*dt))
+      this.camera.position.copy(this.camPos);this.camera.up.set(0,1,0);this.camera.lookAt(this.camTarget)
+      this.camera.fov=60;this.camera.updateProjectionMatrix();return
     }
     if(this.mode!=='menu' && this.cockpit) {
       // The camera sits inside the actual furnished cabin.
-      const q=car.root.quaternion
-      this.camera.position.copy(new THREE.Vector3(-car.spec.width*.195,car.spec.height*.76,car.spec.length*.07)
-        .applyQuaternion(q).add(pos))
+      const q=car.body.getWorldQuaternion(new THREE.Quaternion())
+      this.camera.position.copy(car.body.localToWorld(car.seatAnchor.clone().add(new THREE.Vector3(0,.68*car.driverScale,-.12*car.driverScale))))
       const direction=new THREE.Vector3(Math.sin(this.look),this.lookY,-Math.cos(this.look)).applyQuaternion(q)
       this.camera.up.set(0,1,0).applyQuaternion(q)
       this.camera.lookAt(this.camera.position.clone().add(direction))
@@ -327,15 +335,18 @@ export class Game {
     const dt=this.last?Math.min((t-this.last)/1000,.08):1/60
     this.last=t;this.elapsed+=dt
     const input=this.input()
-    if(this.mode==='driving'&&!this.ui.activePanel&&this.exploring) {
-      this.explorer.step(dt,this.keys,this.world)
-    } else if(this.mode==='driving'&&!this.ui.activePanel) {
+    if(this.mode==='driving'&&!this.ui.activePanel&&this.motion.state==='walking') {
+      this.explorer.step(dt,this.keys,this.world,{x:this.physics.x,z:this.physics.z,yaw:this.physics.yaw,width:this.vehicle.spec.width,length:this.vehicle.spec.length})
+    } else if(this.mode==='driving'&&!this.ui.activePanel&&this.motion.state==='seated') {
       this.accumulator+=dt
       while(this.accumulator>=1/120) {this.physics.step(1/120,input,CARS[this.selected],this.world,this.sensitivity.steering);this.accumulator-=1/120}
     } else this.accumulator=0
     const p=this.physics,car=this.vehicle
     car.ground(p.x,p.z,p.yaw,(x,z)=>this.world.network.ground(x,z))
     car.animate(p.steer,p.roll,p.pitch,p.spin,input.brake,this.lights,p.rpm,p.u,dt,this.signal,Math.floor(this.elapsed*2)%2===0)
+    this.motion.update(this.mode==='paused'?0:dt,car,this.world,p.yaw,this.explorer,this.keys,this.mode!=='menu'&&this.cockpit)
+    const walking=this.motion.state==='walking'
+    if(walking!==this.exploring){this.exploring=walking;this.ui.setExploring(walking);this.initialized=false}
     this.world.update(this.elapsed)
     this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
     this.sun.target.position.copy(car.root.position)

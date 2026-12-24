@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { height, terrainHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
+import { inside, height, terrainHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
 import { buildRoadSurface } from './RoadSurface'
+import { makeScenic } from './Scenic'
 import { makeLandmarks, interiorHeight, type Landmark } from './Landmarks'
 
 export interface Obstacle { x: number; z: number; hx: number; hz: number }
@@ -17,6 +18,7 @@ export class World {
   readonly drivingObstacles:Obstacle[]
   readonly barriers: Barrier[] = []
   readonly ocean: THREE.ShaderMaterial
+  private scenicUpdate:(t:number)=>void
   private random = rng(42)
   private cube = new THREE.BoxGeometry(1,1,1)
   private batches = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; items: Instance[]; shadow: boolean }>()
@@ -31,6 +33,8 @@ export class World {
     this.makeCity()
     this.makePort()
     this.makeCoast()
+    const scenic=makeScenic(this.group,this.network,this.obstacles,this.carBlocks)
+    this.landmarks.push(...scenic.sites);this.scenicUpdate=scenic.update
     this.makeNature()
     this.drivingObstacles=[...this.obstacles,...this.carBlocks]
     this.flush()
@@ -233,6 +237,14 @@ export class World {
   private occupied(x:number,z:number,hx:number,hz:number) {
     return [...this.obstacles,...this.carBlocks].some(o=>Math.abs(x-o.x)<o.hx+hx+1&&Math.abs(z-o.z)<o.hz+hz+1)
   }
+  canWalk(x:number,z:number,r=.32) {
+    if(!inside(x,z))return false
+    return !this.obstacles.some(o=>{
+      const dx=x-THREE.MathUtils.clamp(x,o.x-o.hx,o.x+o.hx)
+      const dz=z-THREE.MathUtils.clamp(z,o.z-o.hz,o.z+o.hz)
+      return dx*dx+dz*dz<r*r
+    })
+  }
   walkHeight(x:number,z:number) {
     const interior=interiorHeight(x,z,this.landmarks)
     if(interior!==undefined)return interior
@@ -275,5 +287,5 @@ export class World {
       }
     }
   }
-  update(t:number) { this.ocean.uniforms.time.value=t }
+  update(t:number) { this.ocean.uniforms.time.value=t;this.scenicUpdate(t) }
 }

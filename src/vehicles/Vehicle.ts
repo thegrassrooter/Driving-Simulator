@@ -46,6 +46,10 @@ function profile(values:number[],t:number) {
 export class Vehicle {
   readonly root=new THREE.Group()
   readonly body=new THREE.Group()
+  readonly door=new THREE.Group()
+  readonly seatAnchor=new THREE.Vector3()
+  readonly exitAnchor=new THREE.Vector3()
+  readonly driverScale:number
   readonly wheels:{steer:THREE.Group;spin:THREE.Group;x:number;z:number}[]=[]
   readonly steering=new THREE.Group()
   readonly brakeMat=new THREE.MeshStandardMaterial({color:0x8c101b,emissive:0xff1424,emissiveIntensity:.4})
@@ -97,6 +101,15 @@ export class Vehicle {
     const width=(t:number)=>w*profile(widths,t)
     const sy=(t:number)=>profile(shoulder,t)
     const zAt=(t:number)=>-l+2*l*t
+    const cowl=muscle?.36:suv?.23:hyper?.32:sedan?.30:.27
+    const rear=sedan?.81:suv?.94:muscle?.88:hyper?.77:.73
+    const doorRear=cowl+(rear-cowl)*.53
+    const leaf=new THREE.Group()
+    this.door.position.set(-w*.94,0,zAt(cowl))
+    this.body.add(this.door);this.door.add(leaf);leaf.position.copy(this.door.position).negate()
+    this.driverScale=THREE.MathUtils.clamp((h-base-.36)/.84,.74,1.08)
+    this.seatAnchor.set(-w*.39,base+.32,zAt(cowl)+.95)
+    this.exitAnchor.set(-w-.75,0,zAt(cowl)+1.02)
     const top=(t:number,u:number)=>sy(t)+(.04+(hyper?.02:.035))*(1-u*u)
       +.035*Math.exp(-Math.pow((Math.abs(u)-.82)/.18,2))*(Math.exp(-Math.pow((t-.19)/.12,2))+Math.exp(-Math.pow((t-.81)/.12,2)))
     const arch=(z:number)=>{
@@ -110,11 +123,16 @@ export class Vehicle {
     }
     // Side panels are cut around the tires, rather than intersecting them.
     for(const s of [-1,1]) {
-      surface(this.body,paint,128,8,(t,v)=>{
+      const sidePanel=(parent:THREE.Object3D,start:number,end:number)=>{
+        surface(parent,paint,64,8,(u,v)=>{
+        const t=THREE.MathUtils.lerp(start,end,u)
         const z=zAt(t),bottom=arch(z),y=THREE.MathUtils.lerp(bottom,top(t,s),v)
         const bulge=.025*Math.sin(v*Math.PI)
         return V(s*(width(t)+bulge-.025*(1-v)),y,z)
-      })
+        })
+      }
+      if(s<0){sidePanel(this.body,0,cowl);sidePanel(leaf,cowl,doorRear);sidePanel(this.body,doorRear,1)}
+      else sidePanel(this.body,0,1)
       const edge:THREE.Vector3[]=[]
       for(const axle of [-this.front,this.front]) {
         edge.length=0
@@ -128,16 +146,16 @@ export class Vehicle {
       for(let i=0;i<=8;i++) {const z=THREE.MathUtils.lerp(-this.front+this.radius+.09,this.front-this.radius-.09,i/8);sill.push(V(s*width((z+l)/(2*l)),base+.045,z))}
       tube(this.body,trim,sill,.036)
     }
-    const cowl=muscle?.36:suv?.23:hyper?.32:sedan?.30:.27
-    const rear=sedan?.81:suv?.94:muscle?.88:hyper?.77:.73
     // Hood and rear deck; the center of the passenger cell is open.
     surface(this.body,paint,32,36,(u,v)=>{const t=v*cowl,a=u*2-1;return V(a*width(t),top(t,a),zAt(t))})
     surface(this.body,paint,32,24,(u,v)=>{const t=rear+v*(1-rear),a=u*2-1;return V(a*width(t),top(t,a),zAt(t))})
     for(const s of [-1,1]) {
-      surface(this.body,paint,64,5,(u,v)=>{
-        const t=cowl+u*(rear-cowl),a=s*(.79+.21*v)
+      const shoulderStrip=(parent:THREE.Object3D,start:number,end:number)=>surface(parent,paint,32,5,(u,v)=>{
+        const t=THREE.MathUtils.lerp(start,end,u),a=s*(.79+.21*v)
         return V(a*width(t),top(t,a),zAt(t))
       })
+      if(s<0){shoulderStrip(leaf,cowl,doorRear);shoulderStrip(this.body,doorRear,rear)}
+      else shoulderStrip(this.body,cowl,rear)
       const seam:THREE.Vector3[]=[]
       for(let i=0;i<=12;i++) {
         const t=cowl*i/12,a=s*(.65+.07*i/12)
@@ -150,9 +168,9 @@ export class Vehicle {
       // Door shut lines and recessed handles.
       for(const t of [cowl+.035,rear-.07]) {
         const z=zAt(t),x=s*(width(t)+.026)
-        tube(this.body,trim,[V(x,sy(t)-.01,z),V(x,base+.19,z+.035),V(x,base+.06,z-.04)],.006)
+        tube(s<0&&t<doorRear?leaf:this.body,trim,[V(x,sy(t)-.01,z),V(x,base+.19,z+.035),V(x,base+.06,z-.04)],.006)
       }
-      rounded(this.body,metal,s*(w+.015),belt-.09,zAt(rear-.15),.025,.035,.19,.012)
+      rounded(s<0?leaf:this.body,metal,s*(w+.015),belt-.09,zAt(s<0?doorRear-.035:rear-.15),.025,.035,.19,.012)
     }
     rounded(this.body,trim,0,base+.06,0,spec.width*.82,.13,spec.length*.78)
     // Shaped fascia panels close the shell at the nose and tail.
@@ -239,18 +257,23 @@ export class Vehicle {
     for(const s of [-1,1]) {
       const bottom=(v:number)=>V(s*lowW,THREE.MathUtils.lerp(lowY,backY,v),THREE.MathUtils.lerp(zC,zB,v))
       const upper=(v:number)=>V(s*roofW,roofY,THREE.MathUtils.lerp(zF,zR,v))
-      surface(this.body,glass,24,8,(u,v)=>bottom(u).lerp(upper(u),v))
+      if(s<0) {
+        surface(leaf,glass,16,8,(u,v)=>bottom(u*.53).lerp(upper(u*.53),v))
+        surface(this.body,glass,16,8,(u,v)=>bottom(.53+u*.47).lerp(upper(.53+u*.47),v))
+      } else surface(this.body,glass,24,8,(u,v)=>bottom(u).lerp(upper(u),v))
       tube(this.body,paint,[bottom(0),upper(0)],.04)
       tube(this.body,paint,[upper(1),bottom(1)],suv?.055:.065)
-      tube(this.body,trim,[bottom(0),bottom(.5),bottom(1)],.022)
+      if(s<0) {tube(leaf,trim,[bottom(0),bottom(.265),bottom(.53)],.022);tube(this.body,trim,[bottom(.53),bottom(.76),bottom(1)],.022)}
+      else tube(this.body,trim,[bottom(0),bottom(.5),bottom(1)],.022)
       tube(this.body,paint,[upper(0),upper(.5),upper(1)],.032)
       tube(this.body,trim,[bottom(.53),upper(.53)],.035)
       const mpos=V(s*(w+.16),lowY+.06,zC+.16)
-      tube(this.body,trim,[V(s*w*.91,lowY-.03,zC+.22),mpos],.035)
-      const mirror=mesh(new THREE.SphereGeometry(1,24,12),paint,this.body)
+      const mirrorParent=s<0?leaf:this.body
+      tube(mirrorParent,trim,[V(s*w*.91,lowY-.03,zC+.22),mpos],.035)
+      const mirror=mesh(new THREE.SphereGeometry(1,24,12),paint,mirrorParent)
       mirror.position.copy(mpos);mirror.scale.set(.16,.09,.22)
-      rounded(this.body,trim,mpos.x,mpos.y,mpos.z+.16,.24,.14,.035,.025)
-      rounded(this.body,this.mirrorMaterial,mpos.x,mpos.y,mpos.z+.225,.20,.10,.012,.02)
+      rounded(mirrorParent,trim,mpos.x,mpos.y,mpos.z+.16,.24,.14,.035,.025)
+      rounded(mirrorParent,this.mirrorMaterial,mpos.x,mpos.y,mpos.z+.225,.20,.10,.012,.02)
     }
     if(hyper||muscle) {
       rounded(this.body,trim,0,belt+.17,l*.86,spec.width*.96,.045,.29)
@@ -328,9 +351,15 @@ export class Vehicle {
     // Interior: floor, door cards, seats, dashboard, console and wheel.
     rounded(this.body,leather,0,base+.12,(zC+zB)/2,spec.width*.78,.12,zB-zC)
     for(const s of [-1,1]) {
-      rounded(this.body,leather,s*w*.77,belt*.76,(zC+zB)/2,.12,belt*.46,zB-zC)
-      rounded(this.body,inset,s*w*.72,belt*.85,.12,.10,.07,.62)
-      const seatX=s*w*.39,seatZ=zAt(.60)
+      if(s<0) {
+        rounded(leaf,leather,s*w*.77,belt*.76,(zC+zAt(doorRear))/2,.12,belt*.46,zAt(doorRear)-zC)
+        rounded(leaf,inset,s*w*.72,belt*.85,(zC+zAt(doorRear))/2,.10,.07,.5)
+        rounded(this.body,leather,s*w*.77,belt*.76,(zAt(doorRear)+zB)/2,.12,belt*.46,zB-zAt(doorRear))
+      } else {
+        rounded(this.body,leather,s*w*.77,belt*.76,(zC+zB)/2,.12,belt*.46,zB-zC)
+        rounded(this.body,inset,s*w*.72,belt*.85,.12,.10,.07,.62)
+      }
+      const seatX=s*w*.39,seatZ=zC+.95
       rounded(this.body,leather,seatX,base+.28,seatZ,.49,.16,.55,.07)
       const back=rounded(this.body,leather,seatX,belt*.96,seatZ+.23,.49,h*.42,.16,.065);back.rotation.x=-.12
       rounded(this.body,inset,seatX,belt*.97,seatZ+.13,.32,h*.30,.045,.02)
@@ -409,7 +438,7 @@ export class Vehicle {
   animate(steer:number,roll:number,pitch:number,spin:number,braking:boolean,lights:boolean,rpm:number,speed:number,dt:number,signal:SignalMode,blink:boolean) {
     this.body.rotation.z=roll;this.body.rotation.x=pitch
     this.wheels.forEach((w,i)=>{w.steer.rotation.y=i<2?-steer:0;w.spin.rotation.x=spin})
-    this.steering.rotation.z=-steer*2.7
+    this.steering.rotation.z=THREE.MathUtils.clamp(-steer*2.7,-1.35,1.35)
     this.brakeMat.emissiveIntensity=braking?3:lights?.9:.15
     this.lightMat.emissiveIntensity=lights?4:.18
     this.signalMats[0].emissiveIntensity=(signal==='left'||signal==='hazard')&&blink?4:.08

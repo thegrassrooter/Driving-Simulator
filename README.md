@@ -25,13 +25,13 @@ Open the URL printed by Vite. For a production build, run `npm run build`; use `
 | V | Toggle chase / cockpit camera |
 | Z / X / C | Left indicator / hazard lights (both indicators blink) / right indicator; press again to turn off |
 | L | Headlights |
-| E | Exit or enter the parked car |
+| P | Exit or enter the parked car |
 | M | Open island atlas and mark a destination |
 | R | Reset to the nearest road |
 | Esc | Pause / resume |
 | Mouse drag | Orbit or look around |
 
-The island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Park near a landmark and press E to explore on foot with WASD; hold Shift to run and drag to look. The atlas lists destinations and can mark one on the map. Five vehicles have distinct body designs and driving characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. Open Settings from the menu or HUD to adjust steering and look sensitivity. Preferences are saved in your browser. A WebGL capable browser with hardware acceleration is recommended.
+The island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Park near a landmark and press P to exit and explore on foot with WASD; hold Shift to run and drag to look. The atlas lists destinations and can mark one on the map. Five vehicles have distinct body designs and driving characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. Open Settings from the menu or HUD to adjust steering and look sensitivity. Preferences are saved in your browser. A WebGL capable browser with hardware acceleration is recommended.
 
 ## GitHub Pages
 
@@ -40,3 +40,5 @@ The island connects downtown, a port, coastal town, mountain roads and a perimet
 3. Push to `main` or run **Deploy to GitHub Pages** from the Actions tab.
 
 The workflow builds and publishes `dist/`. Vite uses `/Driving-Simulator/` as its base path; update `vite.config.ts` if the repository name changes.
+
+Outdoor destinations include a lighthouse, natural arch, waterfall, wind turbines, radio array and basalt columns. The driver opens the hinged door and steps out or back in; approach the driver’s door and press P to enter.
