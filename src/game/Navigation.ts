@@ -34,7 +34,7 @@ export class Navigation {
   private lastStart=-1
   private lastPos:Point={x:Infinity,z:Infinity}
   private group=new THREE.Group()
-  private arrowMat=new THREE.MeshBasicMaterial({color:0x79f4c0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
+  private arrowMat=new THREE.MeshBasicMaterial({color:0x168cff,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
   private walkMat=new THREE.MeshBasicMaterial({color:0xffd480,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
   route:Route|null=null
   constructor(private world:World) {
@@ -65,7 +65,7 @@ export class Navigation {
     this.nodes[a].edges.push({to:b,cost});this.nodes[b].edges.push({to:a,cost})
   }
   private clearMeshes() {
-    this.group.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();if(o instanceof THREE.InstancedMesh)o.dispose()}})
+    this.group.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();if(o instanceof THREE.InstancedMesh){if(o.userData.navigationRim)(o.material as THREE.Material).dispose();o.dispose()}}})
     this.group.clear()
   }
   clear() {
@@ -197,8 +197,8 @@ export class Navigation {
     const {drive,walk,parking,direction}=this.route
     // Flat chevrons follow the terrain; each instance is aligned to its road segment.
     const shape=new THREE.Shape()
-    shape.moveTo(-.8,.45);shape.lineTo(0,-.5);shape.lineTo(.8,.45);shape.lineTo(.8,.95)
-    shape.lineTo(0,.05);shape.lineTo(-.8,.95);shape.closePath()
+    shape.moveTo(-1.1,.35);shape.lineTo(0,-.75);shape.lineTo(1.1,.35);shape.lineTo(1.1,1.1)
+    shape.lineTo(0,.15);shape.lineTo(-1.1,1.1);shape.closePath()
     const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2)
     const transforms:THREE.Matrix4[]=[],dummy=new THREE.Object3D()
     const align=(object:THREE.Object3D,x:number,z:number,yaw:number)=>{
@@ -220,6 +220,15 @@ export class Navigation {
       }
       carry-=len
     }
+    const rim=new THREE.InstancedMesh(geo.clone(),new THREE.MeshBasicMaterial({
+      color:0x85d9ff,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2
+    }),transforms.length)
+    rim.userData.navigationRim=true
+    transforms.forEach((m,i)=>{
+      const r=m.clone().scale(new THREE.Vector3(1.12,1,1.12))
+      rim.setMatrixAt(i,r)
+    })
+    this.group.add(rim)
     const arrows=new THREE.InstancedMesh(geo,this.arrowMat,transforms.length)
     transforms.forEach((m,i)=>arrows.setMatrixAt(i,m));this.group.add(arrows)
     const outline=new THREE.Shape()

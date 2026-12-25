@@ -189,7 +189,7 @@ export class Interface {
   }
   openAtlas() {this.open('atlas')}
   private atlas() {
-    return `<p>Choose a destination for road guidance. Green arrows lead to parking; gold dots show the walking route. Press P near the driver’s door to explore.</p><div class="garage-list">${this.landmarks.map((s,i)=>`<button class="choice ${i===this.waypoint?'selected':''}" data-waypoint="${i}"><span class="option-icon">${icon('pin')}</span><span><b>${s.name}</b><small>${s.description}</small></span><em>MARK</em></button>`).join('')}<button class="choice" data-waypoint="-1">Clear waypoint</button></div>`
+    return `<p>Choose a destination for road guidance. Bright blue arrows lead to parking; gold dots show the walking route. Press P near the driver’s door to explore.</p><div class="garage-list">${this.landmarks.map((s,i)=>`<button class="choice ${i===this.waypoint?'selected':''}" data-waypoint="${i}"><span class="option-icon">${icon('pin')}</span><span><b>${s.name}</b><small>${s.description}</small></span><em>MARK</em></button>`).join('')}<button class="choice" data-waypoint="-1">Clear waypoint</button></div>`
   }
   private garage() {
     return `<p>Select a vehicle to preview it on the island.</p><div class="garage-list">${CARS.map((c,i)=>`<button class="choice ${i===this.selected?'selected':''}" data-car="${i}"><span class="swatch" style="background:#${c.color.toString(16).padStart(6,'0')}"></span><span><b>${c.name}</b><small>${c.type} · ${c.maxSpeed} km/h</small></span><em>${i===this.selected?'SELECTED':'SELECT'}</em></button>`).join('')}</div>${this.stats(CARS[this.selected])}`
@@ -225,7 +225,7 @@ export class Interface {
         ctx.strokeStyle=color;ctx.lineWidth=2.7;ctx.setLineDash(dashed?[2,3]:[])
         ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();ctx.setLineDash([])
       }
-      draw(this.route.drive,'#79f4c0',false);draw(this.route.walk,'#ffd480',true)
+      draw(this.route.drive,'#168cff',false);draw(this.route.walk,'#ffd480',true)
       const p=this.route.parking;ctx.strokeStyle='#ffd480';ctx.strokeRect(x(p.x)-3,z(p.z)-4,6,8)
     }
     this.landmarks.forEach((s,i)=>{

@@ -45,4 +45,4 @@ Outdoor destinations include a lighthouse, natural arch, waterfall, wind turbine
 
 ### Navigation
 
-Open the Island Atlas with M and select a destination. Green road arrows follow the fastest route using estimated road speeds. The gold rectangle marks a parking space and gold dots show the walking route to the entrance or viewpoint. Park there and press P to get out. The character turns toward the direction of travel when walking. Clear the route from the atlas.
+Open the Island Atlas with M and select a destination. Bright blue road arrows follow the fastest route using estimated road speeds. The gold rectangle marks a parking space and gold dots show the walking route to the entrance or viewpoint. Park there and press P to get out. The character turns toward the direction of travel when walking. Clear the route from the atlas.
