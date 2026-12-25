@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { inside, terrainHeight } from '../world/terrain'
+import { inside, surfaceHeight as terrainHeight } from '../world/terrain'
 import type { World } from '../world/World'
 import type { Landmark } from '../world/Landmarks'
 
@@ -23,7 +23,7 @@ class Heap {
   }
 }
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
-const speed=(road:number,width:number)=>road===0?25:width>=12?13:10
+const speed=(road:number,width:number)=>road===0||road===12?25:road===14?22:road===15?8:width<6?4:width>=12?13:10
 export class Navigation {
   private nodes:Node[]=[]
   private next=new Int32Array()
@@ -34,7 +34,7 @@ export class Navigation {
   private lastStart=-1
   private lastPos:Point={x:Infinity,z:Infinity}
   private group=new THREE.Group()
-  private arrowMat=new THREE.MeshBasicMaterial({color:0x168cff,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
+  private arrowMat=new THREE.MeshBasicMaterial({color:new THREE.Color().setRGB(.008,.28,1.8),toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
   private walkMat=new THREE.MeshBasicMaterial({color:0xffd480,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3})
   route:Route|null=null
   constructor(private world:World) {
@@ -130,7 +130,7 @@ export class Navigation {
   setDestination(site?:Landmark) {
     this.clear()
     if(!site)return false
-    const goal=site.scenic?{x:site.x,z:site.z}:{x:site.x,z:site.z+site.hz+2.5}
+    const goal=site.scenic?{x:site.x,z:site.z}:{x:site.x,z:site.z+(site.front??1)*(site.hz+2.5)}
     // Scenic sites can be reached from any clear viewpoint near the feature.
     const goals:Point[]=[]
     if(this.world.canWalk(goal.x,goal.z,.4))goals.push(goal)
@@ -197,8 +197,8 @@ export class Navigation {
     const {drive,walk,parking,direction}=this.route
     // Flat chevrons follow the terrain; each instance is aligned to its road segment.
     const shape=new THREE.Shape()
-    shape.moveTo(-1.1,.35);shape.lineTo(0,-.75);shape.lineTo(1.1,.35);shape.lineTo(1.1,1.1)
-    shape.lineTo(0,.15);shape.lineTo(-1.1,1.1);shape.closePath()
+    shape.moveTo(-1.5,.3);shape.lineTo(0,-1.15);shape.lineTo(1.5,.3);shape.lineTo(1.5,1.35)
+    shape.lineTo(0,-.05);shape.lineTo(-1.5,1.35);shape.closePath()
     const geo=new THREE.ShapeGeometry(shape);geo.rotateX(-Math.PI/2)
     const transforms:THREE.Matrix4[]=[],dummy=new THREE.Object3D()
     const align=(object:THREE.Object3D,x:number,z:number,yaw:number)=>{
@@ -216,16 +216,16 @@ export class Navigation {
         const t=carry/len,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t
         dummy.position.set(x,terrainHeight(x,z)+.19,z)
         align(dummy,x,z,Math.atan2(b.x-a.x,b.z-a.z))
-        dummy.updateMatrix();transforms.push(dummy.matrix.clone());carry+=9
+        dummy.updateMatrix();transforms.push(dummy.matrix.clone());carry+=7
       }
       carry-=len
     }
     const rim=new THREE.InstancedMesh(geo.clone(),new THREE.MeshBasicMaterial({
-      color:0x85d9ff,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2
+      color:0x66d9ff,toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2
     }),transforms.length)
     rim.userData.navigationRim=true
     transforms.forEach((m,i)=>{
-      const r=m.clone().scale(new THREE.Vector3(1.12,1,1.12))
+      const r=m.clone().scale(new THREE.Vector3(1.18,1,1.18))
       rim.setMatrixAt(i,r)
     })
     this.group.add(rim)

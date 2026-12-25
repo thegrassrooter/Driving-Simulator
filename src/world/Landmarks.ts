@@ -4,7 +4,7 @@ import type { Obstacle } from './World'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export interface Landmark {
-  name:string;description:string;x:number;z:number;hx:number;hz:number;floor:number;scenic?:boolean
+  name:string;description:string;x:number;z:number;hx:number;hz:number;floor:number;scenic?:boolean;front?:number
 }
 type Box=(key:string,mat:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number,color?:THREE.Color,yaw?:number,shadow?:boolean)=>void
 interface SiteContext {
@@ -209,7 +209,7 @@ export function interiorHeight(x:number,z:number,sites:Landmark[]) {
   for(const s of sites) {
     if(s.scenic)continue
     if(Math.abs(x-s.x)<=s.hx && Math.abs(z-s.z)<=s.hz)return s.floor
-    const d=z-(s.z+s.hz)
+    const d=(z-(s.z+(s.front??1)*s.hz))*(s.front??1)
     if(d>=0&&d<=2&&Math.abs(x-s.x)<1.8)
       return THREE.MathUtils.lerp(s.floor,terrainHeight(x,z)+.03,d/2)
   }

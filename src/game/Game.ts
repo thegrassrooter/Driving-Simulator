@@ -10,6 +10,7 @@ import { DrivingPhysics, type Input } from './DrivingPhysics'
 import { Explorer } from './Explorer'
 import { DriverMotion } from './DriverMotion'
 import { Navigation } from './Navigation'
+import { Race } from './Race'
 import { EngineAudio } from '../audio/EngineAudio'
 import { Interface, type Mode, type Quality, type Sensitivity, type SensitivityKey } from '../ui/interface'
 
@@ -25,6 +26,7 @@ export class Game {
   private sun:THREE.DirectionalLight
   private world:World
   private navigation:Navigation
+  private race:Race
   private vehicle=new Vehicle(CARS[0])
   private physics=new DrivingPhysics()
   private explorer=new Explorer()
@@ -75,6 +77,7 @@ export class Game {
     this.makeEnvironment()
     this.world=new World(this.scene)
     this.navigation=new Navigation(this.world)
+    this.race=new Race(this.world)
     this.scene.add(this.vehicle.root,this.camera)
     this.bindMirrors()
     this.composer=new EffectComposer(this.renderer)
@@ -104,6 +107,7 @@ export class Game {
     uiRoot.addEventListener('toggleheadlights',()=>this.toggleHeadlights())
     uiRoot.addEventListener('pausegame',()=>this.pause())
     uiRoot.addEventListener('interactgame',()=>this.interact())
+    uiRoot.addEventListener('racegame',()=>this.toggleRace())
     let q:Quality='High'
     try {
       const stored=localStorage.getItem('ds-quality'); if(stored==='Low'||stored==='Medium'||stored==='High') q=stored
@@ -212,6 +216,11 @@ export class Game {
     this.signal=this.signal===s?'off':s
     this.ui.setSignal(this.signal)
   }
+  private toggleRace() {
+    if(this.mode!=='driving'||this.exploring||this.motion.transitioning)return
+    this.race.toggle(this.physics)
+    if(this.race.message)this.ui.notice(this.race.message)
+  }
   private toggleHeadlights() {
     if(this.mode!=='driving'||this.exploring)return
     this.lights=!this.lights
@@ -236,7 +245,7 @@ export class Game {
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
     this.motion.reset();this.vehicle.door.rotation.y=0
-    this.navigation.clear();this.ui.setRoute(null)
+    this.navigation.clear();this.ui.setRoute(null);this.race.reset()
     this.exploring=false;this.ui.setExploring(false)
     this.signal='off';this.lights=false;this.ui.setSignal('off');this.ui.setHeadlights(false)
     this.physics.reset(this.world)
@@ -278,6 +287,7 @@ export class Game {
     if(this.mode!=='driving')return
     if(k==='KeyP'||k==='KeyE')this.interact()
     if(k==='KeyM')this.ui.openAtlas()
+    if(k==='KeyT')this.toggleRace()
     if(k==='KeyV')this.toggleCamera()
     if(k==='KeyZ')this.toggleSignal('left')
     if(k==='KeyX')this.toggleSignal('hazard')
@@ -363,13 +373,19 @@ export class Game {
       this.navigation.update(p)
       if(old!==this.navigation.route)this.ui.setRoute(this.navigation.route)
     }
+    if(this.mode==='driving'&&!this.ui.activePanel&&!walking&&!this.motion.transitioning) {
+      this.race.update(dt,p)
+      const pit=this.world.network.hits(p.x,p.z).find(h=>h.road===15)
+      const track=this.world.network.hits(p.x,p.z).find(h=>h.road===14)
+      if(pit&&pit.distance<pit.half&&(!track||pit.distance<track.distance))p.u=THREE.MathUtils.clamp(p.u,-16.7,16.7)
+    }
     this.world.update(this.elapsed)
     this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
     this.sun.target.position.copy(car.root.position)
     this.cameraUpdate(dt)
     this.updateMirrors()
     this.audio.update(p.rpm,input.throttle,this.mode==='driving'&&!this.exploring)
-    if(this.mode==='driving' && (this.hudTimer+=dt)>.09) {this.ui.update(p,this.exploring?this.explorer:undefined);this.hudTimer=0}
+    if(this.mode==='driving' && (this.hudTimer+=dt)>.09) {this.ui.update(p,this.exploring?this.explorer:undefined);this.ui.setRace(this.exploring?'':this.race.status(p));this.hudTimer=0}
     if(this.quality==='High') this.composer.render()
     else this.renderer.render(this.scene,this.camera)
     requestAnimationFrame(n=>this.frame(n))

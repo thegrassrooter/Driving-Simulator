@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { asphalt } from './materials'
-import { terrainHeight, sidewalkTop, type Road, type RoadNetwork } from './terrain'
+import { surfaceHeight as terrainHeight, sidewalkTop, type Road, type RoadNetwork } from './terrain'
 
 // Clip one shared surface to the union of all road corridors. Junctions are
 // continuous asphalt and markings stop before crossing another road.
@@ -65,7 +65,7 @@ export function buildRoadSurface(group:THREE.Group, roads:Road[], network:RoadNe
   for(const [ri,r] of roads.entries()) for(let i=1;i<r.points.length;i++) {
     const a=r.points[i-1],b=r.points[i],mx=(a.x+b.x)/2,mz=(a.z+b.z)/2
     const near=network.hits(mx,mz,ri).some(h=>h.distance<h.half+5)
-    if(near)continue
+    if(near||r.width<6||ri===14||ri===15||ri===20||ri===21)continue
     if(i%4<2) for(const off of r.width>18?[-5.2,0,5.2]:[0])stripe(a,b,off,.065)
   }
   // Build the sidewalk as a continuous band around the union of streets.

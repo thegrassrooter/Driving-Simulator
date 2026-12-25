@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { inside, height, terrainHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
+import { inside, height, terrainHeight, surfaceHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
 import { buildRoadSurface } from './RoadSurface'
+import { buildIslandWorks, connectPlots, type Plot } from './IslandWorks'
 import { makeScenic } from './Scenic'
 import { makeLandmarks, interiorHeight, type Landmark } from './Landmarks'
 
@@ -29,13 +30,24 @@ export class World {
     this.makeTerrain()
     this.ocean = this.makeOcean()
     this.makeSky(scene)
-    this.makeRoads()
     this.landmarks=makeLandmarks({group:this.group,network:this.network,obstacles:this.obstacles,carBlocks:this.carBlocks,box:this.box.bind(this)})
     this.makeCity()
     this.makePort()
     this.makeCoast()
+    const plots:Plot[]=this.obstacles.filter(o=>o.hx>=6&&o.hz>=5)
+    plots.push(...this.landmarks.filter(s=>!s.scenic).map(s=>({x:s.x,z:s.z,hx:s.hx,hz:s.hz})))
+    buildIslandWorks(this.group,this.box.bind(this),this.network,this.obstacles,this.carBlocks,plots,this.landmarks)
     const scenic=makeScenic(this.group,this.network,this.obstacles,this.carBlocks)
     this.landmarks.push(...scenic.sites);this.scenicUpdate=scenic.update
+    for(const [name,x,z] of [
+      ['Golden Passage Bridge',675,0],['Apex Circuit',1230,75],
+      ['Acceleration Strip',1105,-100],['Handling Pad',1309,-36]
+    ] as const)this.landmarks.push({name,description:'Drive to this island attraction.',x,z,hx:8,hz:8,floor:0,scenic:true})
+    connectPlots(this.roads,plots,this.obstacles,this.carBlocks)
+    this.network=new RoadNetwork(this.roads)
+    this.makeRoads()
+    for(let x=410;x<940;x+=5)for(const z of [-10.2,10.2])
+      this.barriers.push({x:x+2.5,z,dx:1,dz:0,half:2.5})
     this.makeNature()
     this.drivingObstacles=[...this.obstacles,...this.carBlocks]
     for(const o of this.obstacles) {
@@ -132,6 +144,30 @@ export class World {
         this.box('railpost',metal,x,y+.5,z,.12,1,.12)
         this.box('rail',metal,x,y+.85,z,.12,.22,6.1,undefined,yaw)
         this.barriers.push({x,z,dx:Math.sin(yaw),dz:Math.cos(yaw),half:3.05})
+      }
+    }
+    const kerb=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9})
+    // Circuit kerbs and safety barriers leave every road connection open.
+    for(const ri of [13,14]) {
+      const road=this.roads[ri]
+      for(let i=1;i<road.points.length-1;i++){
+        const p=road.points[i],a=road.points[i-1],b=road.points[i+1]
+        const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
+        const nx=-dz/len,nz=dx/len,yaw=Math.atan2(dx,dz)
+        for(const side of [-1,1]){
+          const x=p.x+nx*(road.width/2-.4)*side,z=p.z+nz*(road.width/2-.4)*side
+          if(this.network.hits(x,z,ri).some(h=>h.distance<h.half+2))continue
+          const y=surfaceHeight(x,z)
+          if(ri===14)this.box('circuitKerbs',kerb,x,y+.17,z,.7,.09,1.95,
+            new THREE.Color(i%4<2?0xd94d39:0xe8e5d8),yaw,false)
+          if(i%3!==0)continue
+          const bx=p.x+nx*(road.width/2+1.6)*side,bz=p.z+nz*(road.width/2+1.6)*side
+          if(this.network.hits(bx,bz,ri).some(h=>h.distance<h.half+4))continue
+          const by=surfaceHeight(bx,bz)
+          this.box('apexRailPost',metal,bx,by+.5,bz,.14,1,.14)
+          this.box('apexRail',metal,bx,by+.85,bz,.14,.24,6.1,undefined,yaw)
+          this.barriers.push({x:bx,z:bz,dx:dx/len,dz:dz/len,half:3.05})
+        }
       }
     }
     const lamp=new THREE.MeshStandardMaterial({color:0x38474d,metalness:.65,roughness:.45})
@@ -254,6 +290,7 @@ export class World {
     })
   }
   walkHeight(x:number,z:number) {
+    if(x>=408&&x<=940&&Math.abs(z)>=10&&Math.abs(z)<=12.6)return surfaceHeight(x,z)+.2
     const interior=interiorHeight(x,z,this.landmarks)
     if(interior!==undefined)return interior
     const walk=sidewalkHeight(x,z,this.network)
@@ -261,7 +298,7 @@ export class World {
     return this.network.ground(x,z)
   }
   private nearRoad(x:number,z:number,r:number) {
-    return this.roads.some(road=>road.points.some(p=>(p.x-x)**2+(p.z-z)**2 < (road.width/2+r)**2))
+    return this.network.field(x,z)<r
   }
   private makeNature() {
     const bark=new THREE.MeshStandardMaterial({color:0x65513d,roughness:1})

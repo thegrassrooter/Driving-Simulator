@@ -1,7 +1,19 @@
 import * as THREE from 'three'
 
 export const RX=480, RZ=390
+export const ISLAND2={x:1240,z:0,rx:360,rz:300}
+export function bridgeDeck(x:number,z:number) {
+  if(x<408||x>940||Math.abs(z)>16)return 0
+  return 16*THREE.MathUtils.smoothstep(x,408,550)*(1-THREE.MathUtils.smoothstep(x,800,940))
+}
+export function surfaceHeight(x:number,z:number) {return terrainHeight(x,z)+bridgeDeck(x,z)}
 export function height(x:number,z:number) {
+  if(x>700) {
+    const a=x-ISLAND2.x,b=z-ISLAND2.z,r=Math.hypot(a/ISLAND2.rx,b/ISLAND2.rz)
+    const coast=THREE.MathUtils.smoothstep(r,.87,1.02)
+    const hills=8*Math.exp(-(((a-125)/110)**2+((b+155)/95)**2))+1.2*Math.sin(a*.025)*Math.cos(b*.023)
+    return Math.max(1.1,2.5+hills)*(1-coast)-5*coast
+  }
   const r=Math.hypot(x/RX,z/RZ)
   const coast=THREE.MathUtils.smoothstep(r,.89,1.02)
   const mountain=61*Math.exp(-(((x-175)/115)**2+((z+65)/145)**2))
@@ -13,6 +25,15 @@ export function height(x:number,z:number) {
 }
 // Match the triangles of the terrain mesh so tires meet the rendered surface.
 export function terrainHeight(x:number,z:number) {
+  if(x>700) {
+    const gx=THREE.MathUtils.clamp((x-(ISLAND2.x-410))/5,0,163.99999)
+    const gz=THREE.MathUtils.clamp((z+350)/5,0,139.99999)
+    const ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz
+    const x0=ISLAND2.x-410+ix*5,z0=-350+iz*5
+    const a=height(x0,z0),b=height(x0,z0+5),d=height(x0+5,z0)
+    if(u+v<=1)return a+(d-a)*u+(b-a)*v
+    const c=height(x0+5,z0+5);return c+(b-c)*(1-u)+(d-c)*(1-v)
+  }
   const gx=THREE.MathUtils.clamp((x+520)/5.2,0,199.99999)
   const gz=THREE.MathUtils.clamp((z+430)/(860/166),0,165.99999)
   const ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz
@@ -22,8 +43,23 @@ export function terrainHeight(x:number,z:number) {
   const c=height(x0+5.2,z0+dz)
   return c+(b-c)*(1-u)+(d-c)*(1-v)
 }
-export function inside(x:number,z:number) {return (x/450)**2+(z/365)**2<1}
+export function inside(x:number,z:number) {
+  return (x/450)**2+(z/365)**2<1 ||
+    ((x-ISLAND2.x)/338)**2+((z-ISLAND2.z)/280)**2<1 ||
+    (x>=400&&x<=945&&Math.abs(z)<12.6)
+}
+export function contain(x:number,z:number) {
+  const ellipse=(cx:number,cz:number,rx:number,rz:number)=>{
+    const r=Math.hypot((x-cx)/rx,(z-cz)/rz)||1
+    return {x:cx+(x-cx)*Math.min(1,.998/r),z:cz+(z-cz)*Math.min(1,.998/r)}
+  }
+  const options=[ellipse(0,0,450,365),ellipse(ISLAND2.x,ISLAND2.z,338,280),
+    {x:THREE.MathUtils.clamp(x,400,945),z:THREE.MathUtils.clamp(z,-12.55,12.55)}]
+  return options.reduce((a,b)=>Math.hypot(a.x-x,a.z-z)<Math.hypot(b.x-x,b.z-z)?a:b)
+}
 export function location(x:number,z:number) {
+  if(x>950)return z< -70?'Apex Circuit':'Apex Island'
+  if(x>450)return 'Golden Passage Bridge'
   if(x< -130 && z<85 && z> -180) return 'Downtown City'
   if(x< -125 && z>=85) return 'Harbor District'
   if(x>65 && z<105 && z> -210) return 'Lookout Ridge'
@@ -39,7 +75,7 @@ export function makeRoads():Road[] {
   function add(coords:number[][],width:number,closed=false) {
     const curve=new THREE.CatmullRomCurve3(coords.map(([x,z])=>new THREE.Vector3(x,0,z)),closed,'catmullrom',.35)
     const points=curve.getSpacedPoints(Math.ceil(curve.getLength()/2))
-    points.forEach(p=>p.y=terrainHeight(p.x,p.z)+.13)
+    points.forEach(p=>p.y=surfaceHeight(p.x,p.z)+.13)
     roads.push({points,width,closed})
   }
   add(Array.from({length:64},(_,i)=>{const a=i/64*Math.PI*2;return [408*Math.cos(a),320*Math.sin(a)]}),22,true)
@@ -53,6 +89,36 @@ export function makeRoads():Road[] {
   for(const p of [roads[9].points.at(-1)!,roads[10].points.at(-1)!,roads[11].points.at(-1)!]) {
     const r=Math.hypot(p.x/408,p.z/320)
     p.x/=r;p.z/=r;p.y=terrainHeight(p.x,p.z)+.13
+  }
+  // Bridge joins both ring roads at their east and west ends.
+  add([[408,0],[520,0],[700,0],[840,0],[940,0]],20)
+  const cx=ISLAND2.x
+  add(Array.from({length:48},(_,i)=>{const a=Math.PI+i/48*Math.PI*2;return [cx+300*Math.cos(a),240*Math.sin(a)]}),18,true)
+  // Circuit and pit lane, with separate entry and exit.
+  add([[cx-190,-75],[cx-105,-155],[cx+65,-170],[cx+190,-105],[cx+205,-10],
+    [cx+120,65],[cx-40,75],[cx-160,35]],14,true)
+  add([[cx-135,52],[cx-95,94],[cx+65,100],[cx+125,61]],8)
+  add([[940,0],[1000,0],[cx-190,-75]],12)
+  add([[cx+205,-10],[cx+270,-35],[cx+296,-40]],10)
+  add([[cx-95,94],[cx-130,150],[cx-170,205]],10)
+  add([[cx+65,100],[cx+110,155],[cx+180,192]],10)
+  // A straight acceleration strip and a circular handling pad.
+  add([[cx-190,-75],[cx-135,-100],[cx+120,-100],[cx+190,-105]],12)
+  add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [cx+45+24*Math.cos(a),-36+24*Math.sin(a)]}),12,true)
+  add([[cx+69,-36],[cx+105,-25],[cx+150,-8],[cx+205,-10]],9)
+  // Practice lot access connects the circuit to the island ring.
+  add([[cx+205,-10],[cx+230,20],[cx+245,55],[cx+270,105]],12)
+  // Join pit access to the circuit centerline.
+  const circuit=roads[14].points
+  for(const p of [roads[15].points[0],roads[15].points.at(-1)!]) {
+    const q=circuit.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b)
+    p.copy(q)
+  }
+  return roads
+  for(const ri of [17,18,19,23]) {
+    const p=roads[ri].points.at(-1)!,ring=roads[13].points
+    const q=ring.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b)
+    p.copy(q)
   }
   return roads
 }
@@ -95,7 +161,7 @@ export class RoadNetwork {
   }
   ground(x:number,z:number) {
     const field=this.field(x,z)
-    return terrainHeight(x,z)+.13*(1-THREE.MathUtils.smoothstep(field,0,1.2))
+    return surfaceHeight(x,z)+.13*(1-THREE.MathUtils.smoothstep(field,0,1.2))
   }
 }
 

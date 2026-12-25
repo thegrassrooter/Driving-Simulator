@@ -59,3 +59,5 @@ h1,h2,p{margin:0}h1{font-size:clamp(54px,6.1vw,104px);line-height:.91;letter-spa
 .foot-hint span{color:#b8c9c5}
 @media(max-width:1000px){.signal-controls{top:13%}.hud-actions{gap:3px}.hud-actions button{padding:8px}.hud-actions span{display:none}}
 @media(max-width:700px){.hud-location b{font-size:12px}.hud-actions{top:auto;bottom:31%;right:3%}.signal-controls{top:12%}.foot-hint{font-size:10px}.menu-content .menu-options{gap:4px}}
+
+.race-readout{position:absolute;top:19%;left:3%;pointer-events:auto;background:#142329ed;border:1px solid #69baff;color:#d5edff;border-radius:9px;padding:10px 15px;font-size:13px;cursor:pointer}

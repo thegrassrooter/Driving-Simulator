@@ -31,7 +31,7 @@ Open the URL printed by Vite. For a production build, run `npm run build`; use `
 | Esc | Pause / resume |
 | Mouse drag | Orbit or look around |
 
-The island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Park near a landmark and press P to exit and explore on foot with WASD; hold Shift to run and drag to look. The atlas lists destinations and can mark one on the map. Five vehicles have distinct body designs and driving characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. Open Settings from the menu or HUD to adjust steering and look sensitivity. Preferences are saved in your browser. A WebGL capable browser with hardware acceleration is recommended.
+The original island connects downtown, a port, coastal town, mountain roads and a perimeter highway. Park near a landmark and press P to exit and explore on foot with WASD; hold Shift to run and drag to look. The atlas lists destinations and can mark one on the map. Five vehicles have distinct body designs and driving characteristics. The simulator includes a fixed step tire model, automatic gears, synthesized engine audio, a map and RPM display, and three graphics presets. Open Settings from the menu or HUD to adjust steering and look sensitivity. Preferences are saved in your browser. A WebGL capable browser with hardware acceleration is recommended.
 
 ## GitHub Pages
 
@@ -46,3 +46,10 @@ Outdoor destinations include a lighthouse, natural arch, waterfall, wind turbine
 ### Navigation
 
 Open the Island Atlas with M and select a destination. Bright blue road arrows follow the fastest route using estimated road speeds. The gold rectangle marks a parking space and gold dots show the walking route to the entrance or viewpoint. Park there and press P to get out. The character turns toward the direction of travel when walking. Clear the route from the atlas.
+
+
+### Apex Island and driving events
+
+Cross the Golden Passage suspension bridge to Apex Island. Explore the circuit, pit garages, grandstand, driving school, acceleration strip, handling pad, parking practice lot, service bays and coastal cottages. Driveways connect building plots to the road network on both islands.
+
+Press **T** near a course start to begin or cancel a timed run. Follow the circuit gates in order, run the acceleration strip, circle the handling pad, or park in the marked practice bay. The pit lane limits speed to 60 km/h. The atlas lists island attractions and guides you across the bridge.

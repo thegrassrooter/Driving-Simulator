@@ -1,7 +1,7 @@
 import { CARS, type CarSpec, type SignalMode } from '../vehicles/Vehicle'
 import type { DrivingPhysics } from '../game/DrivingPhysics'
 import type { Road } from '../world/terrain'
-import { location } from '../world/terrain'
+import { location, ISLAND2 } from '../world/terrain'
 import type { Landmark } from '../world/Landmarks'
 import type { Explorer } from '../game/Explorer'
 import type { Route } from '../game/Navigation'
@@ -87,6 +87,7 @@ export class Interface {
         <div class="instrument"><div class="instrument-top"><span>TRANSMISSION</span><b class="gear">1</b></div>
           <div class="speed"><b>0</b><span>KM/H</span></div><div class="rpm"><div></div></div><div class="rpm-label"><span>ENGINE RPM</span><b>900</b></div>
         </div>
+        <button class="race-readout hidden" data-action="race"></button>
         <div class="waypoint-readout hidden"></div><div class="notice hidden" role="status"></div><div class="foot-hint hidden">W A S D <span>Walk</span> &nbsp; SHIFT <span>Run</span> &nbsp; DRAG <span>Look</span> &nbsp; P <span>Enter car nearby</span></div>
         <div class="hud-hint">P <span>Exit car</span> &nbsp; M <span>Atlas</span> &nbsp; W / S <span>Throttle / brake</span> &nbsp; A / D <span>Steer</span> &nbsp; SPACE <span>Handbrake</span></div>
       </section>
@@ -112,6 +113,7 @@ export class Interface {
             this.sensitivity[key]=value;this.actions.sensitivity(key,value)
           }
           this.renderPanel();break
+        case 'race':root.dispatchEvent(new CustomEvent('racegame'));break
         case 'interact':root.dispatchEvent(new CustomEvent('interactgame'));break
         case 'close':this.open(null);break
         case 'resume':this.actions.resume();break
@@ -151,6 +153,10 @@ export class Interface {
     this.root.querySelector('[data-action="camera"]')!.classList.toggle('hidden',value)
     this.root.querySelector('.signal-controls')!.classList.toggle('hidden',value)
   }
+  setRace(text:string) {
+    const el=this.root.querySelector<HTMLButtonElement>('.race-readout')!
+    el.textContent=text;el.classList.toggle('hidden',!text)
+  }
   setRoute(route:Route|null) {this.route=route;this.drawMap()}
   setSignal(s:SignalMode) {
     this.root.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.signal===s)))
@@ -183,7 +189,7 @@ export class Interface {
       this.panel==='atlas'?this.atlas():this.panel==='garage'? this.garage() : this.panel==='quality'?
       `<p>Adjust rendering detail to suit your device.</p><div class="quality-list">${(['Low','Medium','High'] as Quality[]).map((q,i)=>`<button class="choice ${q===this.quality?'selected':''}" data-quality="${q}"><b>${q}</b><small>${['Reduced shadows and effects','Balanced resolution and lighting','Full shadows and bloom'][i]}</small></button>`).join('')}</div>` :
       `<p>Keyboard driving controls</p><div class="control-list">${[
-        ['W / ↑','Throttle'],['S / ↓','Brake / hold to reverse'],['A D / ← →','Steer'],['SPACE','Handbrake'],['SHIFT','Sport / run on foot'],['P','Exit / enter car'],['M','Island atlas'],['V','Switch camera'],['Z / X / C','Left / hazard / right indicators'],['L','Headlights'],['R','Reset on road'],['ESC','Pause / resume']
+        ['W / ↑','Throttle'],['S / ↓','Brake / hold to reverse'],['A D / ← →','Steer'],['SPACE','Handbrake'],['SHIFT','Sport / run on foot'],['P','Exit / enter car'],['T','Start / cancel timed course'],['M','Island atlas'],['V','Switch camera'],['Z / X / C','Left / hazard / right indicators'],['L','Headlights'],['R','Reset on road'],['ESC','Pause / resume']
       ].map(([k,v])=>`<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>`
     this.modal.innerHTML=`<div class="dialog"><button class="close" data-action="close" aria-label="Close">${icon('close')}</button><div class="eyebrow"><span class="line"></span> ${this.panel==='atlas'?'ISLAND DIRECTORY':this.panel==='garage'?'VEHICLE COLLECTION':'SETTINGS'}</div><h2>${this.panel==='atlas'?'Island Atlas':this.panel==='garage'?'Vehicle Garage':this.panel==='quality'?'Graphics Quality':this.panel==='settings'?'Control Settings':'Controls'}</h2>${content}</div>`
   }
@@ -214,9 +220,11 @@ export class Interface {
   }
   private drawMap(p?:DrivingPhysics,foot?:Explorer) {
     const ctx=this.map.getContext('2d')!
-    const w=this.map.width,h=this.map.height, x=(v:number)=>w/2+v/1000*(w-12),z=(v:number)=>h/2+v/800*(h-12)
+    const w=this.map.width,h=this.map.height,scale=(w-12)/2200
+    const x=(v:number)=>6+(v+500)*scale,z=(v:number)=>h/2+v*scale
     ctx.clearRect(0,0,w,h);ctx.fillStyle='#172d37';ctx.fillRect(0,0,w,h)
-    ctx.fillStyle='#364d43';ctx.beginPath();ctx.ellipse(w/2,h/2,480/1000*(w-12),390/800*(h-12),0,0,Math.PI*2);ctx.fill()
+    ctx.fillStyle='#364d43';ctx.beginPath();ctx.ellipse(x(0),z(0),480*scale,390*scale,0,0,Math.PI*2);ctx.fill()
+    ctx.beginPath();ctx.ellipse(x(ISLAND2.x),z(0),360*scale,300*scale,0,0,Math.PI*2);ctx.fill()
     ctx.lineWidth=1.5;ctx.strokeStyle='#91a6a5'
     for(const r of this.roads) {ctx.beginPath();r.points.forEach((pt,i)=>i?ctx.lineTo(x(pt.x),z(pt.z)):ctx.moveTo(x(pt.x),z(pt.z)));ctx.stroke()}
     if(this.route){

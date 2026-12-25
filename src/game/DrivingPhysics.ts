@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { CarSpec } from '../vehicles/Vehicle'
 import type { World } from '../world/World'
-import { height, inside } from '../world/terrain'
+import { height, inside, contain } from '../world/terrain'
 
 export interface Input { throttle: boolean; brake: boolean; left: boolean; right: boolean; handbrake: boolean; sport: boolean }
 const clamp=THREE.MathUtils.clamp
@@ -93,11 +93,8 @@ export class DrivingPhysics {
       this.yawRate*=.6
     }
     if(!inside(this.x,this.z)) {
-      const nx=-this.x/(450*450),nz=-this.z/(365*365),len=Math.hypot(nx,nz)||1
-      collide(nx/len,nz/len,Math.max(.1,speed*dt*1.5))
-      // Project back inside the coastal boundary.
-      const r=Math.sqrt((this.x/450)**2+(this.z/365)**2)
-      if(r> .998) {this.x*=.998/r;this.z*=.998/r}
+      const q=contain(this.x,this.z),nx=q.x-this.x,nz=q.z-this.z,len=Math.hypot(nx,nz)||1
+      collide(nx/len,nz/len,0);this.x=q.x;this.z=q.z
     }
     const radius=car.width*.48
     for(const o of world.drivingObstacles) {
