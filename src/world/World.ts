@@ -53,12 +53,6 @@ export class World {
     connectPlots(this.roads,plots,this.obstacles,this.carBlocks)
     this.network=new RoadNetwork(this.roads)
     this.makeRoads()
-    for(let x=485;x<940;x+=5)for(const z of [-10.2,10.2])
-      this.barriers.push({x:x+2.5,z,dx:1,dz:0,half:2.5})
-    for(const road of this.roads.slice(24,26))for(let i=13;i<road.points.length-1;i+=3){
-      const p=road.points[i],q=road.points[i+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1
-      for(const side of [-1,1])this.barriers.push({x:p.x-dz/len*5.25*side,z:p.z+dx/len*5.25*side,dx:dx/len,dz:dz/len,half:3.1})
-    }
     for(const road of this.roads.slice(26,30))for(let i=8;i<road.points.length-1;i+=3){
       const p=road.points[i],q=road.points[i+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1
       for(const side of [-1,1])this.barriers.push({x:p.x-dz/len*7*side,z:p.z+dx/len*7*side,dx:dx/len,dz:dz/len,half:3.1})
@@ -149,18 +143,39 @@ export class World {
   private makeRoads() {
     buildRoadSurface(this.group,this.roads,this.network)
     const metal=new THREE.MeshStandardMaterial({color:0x83949a,metalness:.7,roughness:.4})
-    const pts=this.roads[0].points
-    for(let i=1;i<pts.length-1;i+=3) {
-      const p=pts[i],a=pts[i-1],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
-      const yaw=Math.atan2(dx,dz),nx=-dz/len,nz=dx/len
-      for(const side of [-1,1]) {
-        const x=p.x+nx*11.5*side,z=p.z+nz*11.5*side,y=terrainHeight(x,z)
-        if(this.network.hits(x,z,0).some(h=>h.distance<h.half+5))continue
-        this.box('railpost',metal,x,y+.5,z,.12,1,.12)
-        this.box('rail',metal,x,y+.85,z,.12,.22,6.1,undefined,yaw)
-        this.barriers.push({x,z,dx:Math.sin(yaw),dz:Math.cos(yaw),half:3.05})
+    // Highway and bridge rails share the same edge geometry and collision segments.
+    // Leave openings wherever another road joins the carriageway.
+    const rails:THREE.Matrix4[]=[]
+    const up=new THREE.Vector3(0,0,1)
+    for(const ri of [0,12,24,25]){
+      const road=this.roads[ri],pts=road.points,last=pts.length-1
+      const edge=(i:number,side:number)=>{
+        const p=pts[i],prev=pts[i>0?i-1:road.closed?last-1:0]
+        const next=pts[i<last?i+1:road.closed?1:last]
+        const dx=next.x-prev.x,dz=next.z-prev.z,len=Math.hypot(dx,dz)||1
+        const x=p.x-dz/len*(road.width/2+.55)*side,z=p.z+dx/len*(road.width/2+.55)*side
+        return new THREE.Vector3(x,surfaceHeight(x,z),z)
+      }
+      for(const side of [-1,1])for(let i=0;i<last;i+=3){
+        const j=Math.min(last,i+3),a=edge(i,side),b=edge(j,side)
+        let open=true
+        for(const t of [0,.25,.5,.75,1]){
+          const p=a.clone().lerp(b,t)
+          if(this.network.hits(p.x,p.z,ri).some(h=>h.distance<h.half+2)){open=false;break}
+        }
+        if(!open)continue
+        const d=b.clone().sub(a),length=d.length(),flat=Math.hypot(d.x,d.z)
+        if(flat<.01)continue
+        const center=a.clone().addScaledVector(d,.5)
+        this.box('bridgeRoadPost',metal,a.x,a.y+.5,a.z,.14,1,.14)
+        const q=new THREE.Quaternion().setFromUnitVectors(up,d.clone().normalize())
+        rails.push(new THREE.Matrix4().compose(center.clone().add(new THREE.Vector3(0,.85,0)),q,new THREE.Vector3(.16,.22,length+.04)))
+        this.barriers.push({x:center.x,z:center.z,dx:d.x/flat,dz:d.z/flat,half:flat/2})
       }
     }
+    const railMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),metal,rails.length)
+    rails.forEach((m,i)=>railMesh.setMatrixAt(i,m))
+    railMesh.castShadow=true;railMesh.receiveShadow=true;this.group.add(railMesh)
     const kerb=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9})
     // Circuit kerbs and safety barriers leave every road connection open.
     for(const ri of [13,14]) {

@@ -68,8 +68,11 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
       rod(V(x,y-.3,z),V(b,yb-.3,z),.19)
       rod(V(x,y-2.1,z),V(b,yb-2.1,z),.22)
       rod(V(x,y-2,z),V(b,yb-.3,z),.13)
-      rod(V(x,y+.2,z),V(x,y+1.3,z),.075)
-      rod(V(x,y+1.3,z),V(b,yb+1.3,z),.09)
+      // The outer pedestrian rail starts beyond the ramp merge.
+      if(x>=505){
+        rod(V(x,y+.2,z),V(x,y+1.3,z),.075)
+        rod(V(x,y+1.3,z),V(b,yb+1.3,z),.09)
+      }
       if(x>=485){
         rod(V(x,cableY(x),z),V(b,cableY(b),z),.38)
         if((x-485)%10===0)rod(V(x,y+.5,z),V(x,cableY(x),z),.12)
@@ -83,19 +86,13 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
   // Curved viaduct ramps merge tangentially into the highway.
   for(const road of network.roads.slice(24,26))for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
-    const nx=-dz/len,nz=dx/len,yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2
+    const yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2
     box('rampDeck',dark,x,(a.y+b.y)/2-1,z,11.2,1.5,len+.3,undefined,yaw)
-    for(const side of [-1,1]){
-      if(i<12)continue
-      const ax=a.x+nx*5.3*side,az=a.z+nz*5.3*side,bx=b.x+nx*5.3*side,bz=b.z+nz*5.3*side
-      rod(V(ax,a.y+1,az),V(bx,b.y+1,bz),.12)
-      if(i%3===0)rod(V(ax,a.y-.2,az),V(ax,a.y+1,az),.09)
-    }
     if(i%12===0&&x>415)box('rampPier',concrete,x,(a.y-5)/2,z,2,a.y+5,2)
   }
   // The walkway follows the deck grade on both sides.
   const walkVerts:number[]=[]
-  for(let x=408;x<940;x+=2)for(const side of [-1,1]){
+  for(let x=485;x<940;x+=2)for(const side of [-1,1]){
     const b=Math.min(940,x+2)
     const pts=[[x,side*10.05],[b,side*10.05],[b,side*12.5],[x,side*12.5]]
     for(const i of [0,1,2,0,2,3]){const [px,pz]=pts[i];walkVerts.push(px,surfaceHeight(px,pz)+.2,pz)}
