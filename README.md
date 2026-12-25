@@ -57,7 +57,7 @@ Press **T** near a course start to begin or cancel a timed run. Follow the circu
 
 ### Archipelago
 
-The Golden Passage now meets the original highway through merging ramps. Apex Circuit has dedicated pit access; public driveways avoid the racing surface.
+Golden Passage and Southwater Bridge provide separate crossings between the original island and Apex Island. Their approaches merge into the ring roads with open junctions. Apex Circuit has dedicated pit access; public driveways avoid the racing surface.
 
 Follow the causeways from Apex Island to Mirage Adventure Island, Frostpeak Alpine Island and Dune Rally Island. Mirage features the Skywheel, Comet Coaster, carousel, Harbor Swing, Thunder Drop and Lagoon Spiral. Park and press **E** near a ride entrance to board; press E again to leave. Drive through the Mirage Car Wash slowly to activate the brushes and spray and remove accumulated dirt.
 

@@ -45,7 +45,7 @@ export class World {
     const scenic=makeScenic(this.group,this.network,this.obstacles,this.carBlocks)
     this.landmarks.push(...scenic.sites);this.scenicUpdate=scenic.update
     for(const [name,x,z] of [
-      ['Golden Passage Bridge',675,0],['Apex Circuit',1230,75],
+      ['Golden Passage Bridge',675,0],['Southwater Bridge',680,166],['Apex Circuit',1230,75],
       ['Acceleration Strip',1940,720],['Handling Pad',2204,845],
       ['Alpine Hill Run',1805,0],['Dune Stunt Run',2375,790],['Boardwalk Sprint',1465,815],
       ['Summit Loop',2126,-75],['Canyon Run',1960,945]
@@ -147,7 +147,7 @@ export class World {
     // Leave openings wherever another road joins the carriageway.
     const rails:THREE.Matrix4[]=[]
     const up=new THREE.Vector3(0,0,1)
-    for(const ri of [0,12,24,25]){
+    for(const ri of [0,12,24,42]){
       const road=this.roads[ri],pts=road.points,last=pts.length-1
       const edge=(i:number,side:number)=>{
         const p=pts[i],prev=pts[i>0?i-1:road.closed?last-1:0]
@@ -164,6 +164,9 @@ export class World {
         if(ri===0 && Math.hypot(mid.x-BRIDGE_APPROACH[0][0],mid.z-BRIDGE_APPROACH[0][1])<42)continue
         if(ri===24 && (i<24 || j>last-12))continue
         if(ri===12 && mid.x<510)continue
+        // The second bridge has broad, unobstructed merge zones at both ends.
+        if(ri===42 && (i<28||j>last-28))continue
+        if(ri===0 && Math.hypot(mid.x-408*Math.sqrt(1-(245/320)**2),mid.z-245)<65)continue
         let open=true
         for(const t of [0,.25,.5,.75,1]){
           const p=a.clone().lerp(b,t)

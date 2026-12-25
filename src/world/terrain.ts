@@ -25,6 +25,23 @@ export const BRIDGE_APPROACH=[
   [408*Math.sqrt(1-(130/320)**2),130],
   [378,115],[390,96],[410,74],[435,45],[458,20],[475,5],[485,0]
 ]
+// A separate southern crossing connects the two islands well away from
+// Golden Passage. Its ends follow their respective ring roads.
+export const SOUTH_APPROACH=[
+  [408*Math.sqrt(1-(245/320)**2),245],
+  [408*Math.sqrt(1-(225/320)**2),225],
+  [408*Math.sqrt(1-(205/320)**2),205],
+  [345,195],[400,190],[520,180],[700,165],[850,150],[940,145],[1000,144]
+]
+function southPoint(x:number,z:number) {
+  let best={x:0,z:0,d:Infinity}
+  for(let i=1;i<SOUTH_APPROACH.length;i++){
+    const [ax,az]=SOUTH_APPROACH[i-1],[bx,bz]=SOUTH_APPROACH[i]
+    const q=segmentPoint(x,z,{x:ax,z:az},{x:bx,z:bz}),d=Math.hypot(x-q.x,z-q.z)
+    if(d<best.d)best={x:q.x,z:q.z,d}
+  }
+  return best
+}
 function approachPoint(x:number,z:number) {
   let best={x:0,z:0,d:Infinity}
   for(let i=1;i<BRIDGE_APPROACH.length;i++){
@@ -41,6 +58,10 @@ export function surfaceHeight(x:number,z:number) {
   if(ramp||span){
     const top=1+10*THREE.MathUtils.smoothstep(x,390,550)*(1-THREE.MathUtils.smoothstep(x,800,940))
     return Math.max(base,top)
+  }
+  if(x>=260&&x<=1005&&z>=120&&z<=265&&southPoint(x,z).d<17) {
+    const lift=THREE.MathUtils.smoothstep(x,340,415)*(1-THREE.MathUtils.smoothstep(x,900,1000))
+    return Math.max(base,THREE.MathUtils.lerp(base,6,lift))
   }
   for(const [a,b] of LINKS){
     const q=segmentPoint(x,z,a,b)
@@ -119,6 +140,7 @@ export function inside(x:number,z:number) {
   if(EXTRA_ISLANDS.some(i=>((x-i.x)/(i.rx-22))**2+((z-i.z)/(i.rz-20))**2<1))return true
   if(x>=350&&x<=490&&z>=-18&&z<=180&&approachPoint(x,z).d<10)return true
   if(x>=485&&x<=945&&Math.abs(z)<12.6)return true
+  if(x>=260&&x<=1010&&z>=125&&z<=265&&southPoint(x,z).d<9.5)return true
   return LINKS.some(([a,b])=>{const q=segmentPoint(x,z,a,b);return Math.hypot(x-q.x,z-q.z)<11})
 }
 export function contain(x:number,z:number) {
@@ -129,6 +151,8 @@ export function contain(x:number,z:number) {
   const options=[ellipse(0,0,450,365),ellipse(ISLAND2.x,ISLAND2.z,338,280),
     ...EXTRA_ISLANDS.map(i=>ellipse(i.x,i.z,i.rx-22,i.rz-20)),
     {x:THREE.MathUtils.clamp(x,485,945),z:THREE.MathUtils.clamp(z,-12.55,12.55)}]
+  const south=southPoint(x,z),sx=x-south.x,sz=z-south.z,sl=Math.hypot(sx,sz)||1,sk=Math.min(1,9.45/sl)
+  options.push({x:south.x+sx*sk,z:south.z+sz*sk})
   const ramp=approachPoint(x,z),rx=x-ramp.x,rz=z-ramp.z,rl=Math.hypot(rx,rz)||1,rk=Math.min(1,9.95/rl)
   options.push({x:ramp.x+rx*rk,z:ramp.z+rz*rk})
   for(const [a,b] of LINKS){
@@ -142,6 +166,7 @@ export function location(x:number,z:number) {
   if(extra)return extra.name
   if(x>1650)return 'Island Connector'
   if(x>950)return z< -70?'Apex Circuit':'Apex Island'
+  if(x>450&&z>110)return 'Southwater Bridge'
   if(x>450)return 'Golden Passage Bridge'
   if(x< -130 && z<85 && z> -180) return 'Downtown City'
   if(x< -125 && z>=85) return 'Harbor District'
@@ -230,6 +255,7 @@ export function makeRoads():Road[] {
   add([[2060,35],[2075,-5],[2090,-47]],9)
   // Canyon trail passes through the sandstone arch on Dune Island.
   add([[1960,945],[1915,880],[1950,835],[1990,850],[2030,890],[2090,945]],11)
+  add(SOUTH_APPROACH,16)
   return roads
 }
 export interface RoadHit {distance:number;road:number;half:number}

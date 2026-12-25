@@ -57,7 +57,7 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
   function cableY(x:number) {
     const y1=deck(590)+66,y2=deck(780)+66
     if(x<590){const t=(x-485)/105;return THREE.MathUtils.lerp(deck(485)+2,y1,t*t)}
-    if(x>780){const t=(940-x)/160;return THREE.MathUtils.lerp(deck(940)+2,y2,t*t)}
+    if(x>780){const t=Math.max(0,(875-x)/95);return THREE.MathUtils.lerp(deck(875)+2,y2,t*t)}
     const t=(x-590)/190
     return THREE.MathUtils.lerp(y1,y2,t)-38*4*t*(1-t)
   }
@@ -69,11 +69,11 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
       rod(V(x,y-2.1,z),V(b,yb-2.1,z),.22)
       rod(V(x,y-2,z),V(b,yb-.3,z),.13)
       // The outer pedestrian rail starts beyond the ramp merge.
-      if(x>=505){
+      if(x>=505&&x<900){
         rod(V(x,y+.2,z),V(x,y+1.3,z),.075)
         rod(V(x,y+1.3,z),V(b,yb+1.3,z),.09)
       }
-      if(x>=485){
+      if(x<875){
         rod(V(x,cableY(x),z),V(b,cableY(b),z),.38)
         if((x-485)%10===0)rod(V(x,y+.5,z),V(x,cableY(x),z),.12)
       }
@@ -90,9 +90,25 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
     box('rampDeck',dark,x,(a.y+b.y)/2-1,z,road.width+1.2,1.5,len+.3,undefined,yaw)
     if(i%12===0&&x>415)box('rampPier',concrete,x,(a.y-5)/2,z,2,a.y+5,2)
   }
+  // Southwater Bridge: an independent arched viaduct with piers below the deck.
+  const south=network.roads[42]
+  for(let i=1;i<south.points.length;i++){
+    const a=south.points[i-1],b=south.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
+    const x=(a.x+b.x)/2,z=(a.z+b.z)/2,y=(a.y+b.y)/2,yaw=Math.atan2(dx,dz)
+    if(x<385||x>945)continue
+    box('southDeck',dark,x,y-1,z,17.2,1.5,len+.25,undefined,yaw)
+    const nx=-dz/len,nz=dx/len
+    for(const side of [-1,1]){
+      // Decorative arch ribs stay entirely below the road surface.
+      const arch=(px:number)=>-2.2-8*Math.sin(Math.PI*((px-385)%80)/80)
+      rod(V(a.x+nx*7.8*side,a.y+arch(a.x),a.z+nz*7.8*side),
+        V(b.x+nx*7.8*side,b.y+arch(b.x),b.z+nz*7.8*side),.26)
+    }
+    if(i%35===0)box('southPier',concrete,x,(y-7)/2,z,4,y+7,9,undefined,yaw)
+  }
   // The walkway follows the deck grade on both sides.
   const walkVerts:number[]=[]
-  for(let x=485;x<940;x+=2)for(const side of [-1,1]){
+  for(let x=505;x<900;x+=2)for(const side of [-1,1]){
     const b=Math.min(940,x+2)
     const pts=[[x,side*10.05],[b,side*10.05],[b,side*12.5],[x,side*12.5]]
     for(const i of [0,1,2,0,2,3]){const [px,pz]=pts[i];walkVerts.push(px,surfaceHeight(px,pz)+.2,pz)}
