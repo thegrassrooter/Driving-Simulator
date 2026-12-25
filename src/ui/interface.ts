@@ -4,6 +4,7 @@ import type { Road } from '../world/terrain'
 import { location } from '../world/terrain'
 import type { Landmark } from '../world/Landmarks'
 import type { Explorer } from '../game/Explorer'
+import type { Route } from '../game/Navigation'
 
 const icons:Record<string,string>={
   drive:'<path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/>',
@@ -25,6 +26,7 @@ export type Panel='garage'|'quality'|'controls'|'atlas'|'settings'|null
 export type SensitivityKey='steering'|'look'
 export type Sensitivity=Record<SensitivityKey,number>
 export interface Actions {
+  navigate:(i:number)=>boolean
   drive:()=>void; resume:()=>void; menu:()=>void; select:(i:number)=>void; quality:(q:Quality)=>void; sound:()=>boolean; panel:(p:Panel)=>void
   sensitivity:(key:SensitivityKey,value:number)=>void; signal:(s:Exclude<SignalMode,'off'>)=>void
 }
@@ -44,6 +46,7 @@ export class Interface {
   private actions:Actions
   private landmarks:Landmark[]
   private waypoint=-1
+  private route:Route|null=null
   private exploring=false
   private noticeTimer=0
   private sensitivity:Sensitivity={steering:.65,look:.75}
@@ -98,7 +101,7 @@ export class Interface {
       if(!el) return
       if(el.dataset.panel) this.open(el.dataset.panel as Panel)
       if(el.dataset.signal) this.actions.signal(el.dataset.signal as Exclude<SignalMode,'off'>)
-      if(el.dataset.waypoint!==undefined) {this.waypoint=Number(el.dataset.waypoint);this.open(null)}
+      if(el.dataset.waypoint!==undefined) {const i=Number(el.dataset.waypoint);this.waypoint=this.actions.navigate(i)?i:-1;this.open(null)}
       if(el.dataset.car!==undefined) {this.actions.select(Number(el.dataset.car));this.setCar(Number(el.dataset.car));this.renderPanel()}
       if(el.dataset.quality) {this.actions.quality(el.dataset.quality as Quality);this.setQuality(el.dataset.quality as Quality);this.renderPanel()}
       switch(el.dataset.action) {
@@ -148,6 +151,7 @@ export class Interface {
     this.root.querySelector('[data-action="camera"]')!.classList.toggle('hidden',value)
     this.root.querySelector('.signal-controls')!.classList.toggle('hidden',value)
   }
+  setRoute(route:Route|null) {this.route=route;this.drawMap()}
   setSignal(s:SignalMode) {
     this.root.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.signal===s)))
   }
@@ -185,7 +189,7 @@ export class Interface {
   }
   openAtlas() {this.open('atlas')}
   private atlas() {
-    return `<p>Choose a destination to mark it on your map. Park nearby and press P to explore on foot.</p><div class="garage-list">${this.landmarks.map((s,i)=>`<button class="choice ${i===this.waypoint?'selected':''}" data-waypoint="${i}"><span class="option-icon">${icon('pin')}</span><span><b>${s.name}</b><small>${s.description}</small></span><em>MARK</em></button>`).join('')}<button class="choice" data-waypoint="-1">Clear waypoint</button></div>`
+    return `<p>Choose a destination for road guidance. Green arrows lead to parking; gold dots show the walking route. Press P near the driver’s door to explore.</p><div class="garage-list">${this.landmarks.map((s,i)=>`<button class="choice ${i===this.waypoint?'selected':''}" data-waypoint="${i}"><span class="option-icon">${icon('pin')}</span><span><b>${s.name}</b><small>${s.description}</small></span><em>MARK</em></button>`).join('')}<button class="choice" data-waypoint="-1">Clear waypoint</button></div>`
   }
   private garage() {
     return `<p>Select a vehicle to preview it on the island.</p><div class="garage-list">${CARS.map((c,i)=>`<button class="choice ${i===this.selected?'selected':''}" data-car="${i}"><span class="swatch" style="background:#${c.color.toString(16).padStart(6,'0')}"></span><span><b>${c.name}</b><small>${c.type} · ${c.maxSpeed} km/h</small></span><em>${i===this.selected?'SELECTED':'SELECT'}</em></button>`).join('')}</div>${this.stats(CARS[this.selected])}`
@@ -197,7 +201,11 @@ export class Interface {
     this.hud.querySelector('.location-name')!.textContent=site?.name??location(pos.x,pos.z)
     const readout=this.root.querySelector<HTMLElement>('.waypoint-readout')!,target=this.landmarks[this.waypoint]
     readout.classList.toggle('hidden',!target)
-    if(target)readout.textContent=target.name+' · '+Math.round(Math.hypot(target.x-pos.x,target.z-pos.z))+' m'
+    if(target&&this.route){
+      const near=Math.hypot(this.route.parking.x-pos.x,this.route.parking.z-pos.z)
+      const remaining=foot?Math.hypot(target.x-pos.x,target.z-pos.z):this.route.distance+Math.hypot(this.route.drive[0].x-pos.x,this.route.drive[0].z-pos.z)
+      readout.textContent=target.name+' · '+(foot?'Walk':near<12?'Park here, then press P':'Drive')+' · '+Math.round(remaining)+' m'
+    }
     this.hud.querySelector('.speed b')!.textContent=String(Math.round(Math.abs(p.u)*3.6))
     this.hud.querySelector('.gear')!.textContent=p.gear===-1?'R':p.gear===0?'N':String(p.gear)
     this.hud.querySelector<HTMLElement>('.rpm div')!.style.width=`${p.rpm/7200*100}%`
@@ -211,6 +219,15 @@ export class Interface {
     ctx.fillStyle='#364d43';ctx.beginPath();ctx.ellipse(w/2,h/2,480/1000*(w-12),390/800*(h-12),0,0,Math.PI*2);ctx.fill()
     ctx.lineWidth=1.5;ctx.strokeStyle='#91a6a5'
     for(const r of this.roads) {ctx.beginPath();r.points.forEach((pt,i)=>i?ctx.lineTo(x(pt.x),z(pt.z)):ctx.moveTo(x(pt.x),z(pt.z)));ctx.stroke()}
+    if(this.route){
+      const draw=(points:{x:number;z:number}[],color:string,dashed:boolean)=>{
+        if(!points.length)return
+        ctx.strokeStyle=color;ctx.lineWidth=2.7;ctx.setLineDash(dashed?[2,3]:[])
+        ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(x(p.x),z(p.z)):ctx.moveTo(x(p.x),z(p.z)));ctx.stroke();ctx.setLineDash([])
+      }
+      draw(this.route.drive,'#79f4c0',false);draw(this.route.walk,'#ffd480',true)
+      const p=this.route.parking;ctx.strokeStyle='#ffd480';ctx.strokeRect(x(p.x)-3,z(p.z)-4,6,8)
+    }
     this.landmarks.forEach((s,i)=>{
       ctx.fillStyle=i===this.waypoint?'#f4c76f':'#8de0c1'
       ctx.beginPath();ctx.arc(x(s.x),z(s.z),i===this.waypoint?4:2.5,0,Math.PI*2);ctx.fill()

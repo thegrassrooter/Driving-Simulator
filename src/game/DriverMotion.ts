@@ -69,11 +69,11 @@ export class DriverMotion {
       this.driver.root.position.copy(this.seat);this.driver.root.quaternion.copy(this.seatQ)
       this.door=0
     } else if(this.state==='walking') {
-      const moving=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))
-      this.walkAmount=THREE.MathUtils.damp(this.walkAmount,moving?1:0,10,dt)
+      const moving=explorer.speed>.12
+      this.walkAmount=THREE.MathUtils.damp(this.walkAmount,moving?Math.min(1,explorer.speed/2.8):0,10,dt)
       this.phase+=dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?11:8)*this.walkAmount
       this.driver.root.position.set(explorer.x,explorer.y+.85*car.driverScale,explorer.z)
-      this.driver.root.rotation.set(0,-explorer.yaw,0)
+      this.driver.root.rotation.set(0,-explorer.bodyYaw,0)
       sit=grip=0;walk=this.walkAmount;this.door=0
     } else {
       this.time+=dt
@@ -111,7 +111,7 @@ export class DriverMotion {
         else {
           this.state='walking';this.door=0
           explorer.x=this.outside.x;explorer.z=this.outside.z
-          explorer.y=world.walkHeight(explorer.x,explorer.z);explorer.yaw=yaw-Math.PI/2;explorer.pitch=0
+          explorer.y=world.walkHeight(explorer.x,explorer.z);explorer.yaw=yaw-Math.PI/2;explorer.bodyYaw=explorer.yaw;explorer.pitch=0;explorer.speed=0
           sit=grip=0
         }
       }

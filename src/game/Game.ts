@@ -9,6 +9,7 @@ import { CARS, Vehicle, type SignalMode } from '../vehicles/Vehicle'
 import { DrivingPhysics, type Input } from './DrivingPhysics'
 import { Explorer } from './Explorer'
 import { DriverMotion } from './DriverMotion'
+import { Navigation } from './Navigation'
 import { EngineAudio } from '../audio/EngineAudio'
 import { Interface, type Mode, type Quality, type Sensitivity, type SensitivityKey } from '../ui/interface'
 
@@ -23,6 +24,7 @@ export class Game {
   private bloom:UnrealBloomPass
   private sun:THREE.DirectionalLight
   private world:World
+  private navigation:Navigation
   private vehicle=new Vehicle(CARS[0])
   private physics=new DrivingPhysics()
   private explorer=new Explorer()
@@ -72,6 +74,7 @@ export class Game {
     this.scene.add(this.sun,this.sun.target)
     this.makeEnvironment()
     this.world=new World(this.scene)
+    this.navigation=new Navigation(this.world)
     this.scene.add(this.vehicle.root,this.camera)
     this.bindMirrors()
     this.composer=new EffectComposer(this.renderer)
@@ -88,6 +91,13 @@ export class Game {
       drive:()=>this.drive(),resume:()=>this.drive(),menu:()=>this.menu(),
       select:i=>this.select(i),quality:q=>this.setQuality(q),
       sensitivity:(key,value)=>this.setSensitivity(key,value),signal:s=>this.toggleSignal(s),
+      navigate:i=>{
+        const ok=this.navigation.setDestination(this.world.landmarks[i])
+        this.navigation.update(this.physics)
+        this.ui.setRoute(this.navigation.route)
+        if(!ok&&i>=0)this.ui.notice('No accessible parking route found.')
+        return ok
+      },
       sound:()=>this.audio.toggle(),panel:()=>{this.keys.clear()}
     })
     uiRoot.addEventListener('togglecamera',()=>this.toggleCamera())
@@ -226,6 +236,7 @@ export class Game {
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
     this.motion.reset();this.vehicle.door.rotation.y=0
+    this.navigation.clear();this.ui.setRoute(null)
     this.exploring=false;this.ui.setExploring(false)
     this.signal='off';this.lights=false;this.ui.setSignal('off');this.ui.setHeadlights(false)
     this.physics.reset(this.world)
@@ -347,6 +358,11 @@ export class Game {
     this.motion.update(this.mode==='paused'?0:dt,car,this.world,p.yaw,this.explorer,this.keys,this.mode!=='menu'&&this.cockpit)
     const walking=this.motion.state==='walking'
     if(walking!==this.exploring){this.exploring=walking;this.ui.setExploring(walking);this.initialized=false}
+    if(this.mode==='driving'&&!walking){
+      const old=this.navigation.route
+      this.navigation.update(p)
+      if(old!==this.navigation.route)this.ui.setRoute(this.navigation.route)
+    }
     this.world.update(this.elapsed)
     this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
     this.sun.target.position.copy(car.root.position)

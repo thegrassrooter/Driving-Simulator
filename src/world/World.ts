@@ -18,6 +18,7 @@ export class World {
   readonly drivingObstacles:Obstacle[]
   readonly barriers: Barrier[] = []
   readonly ocean: THREE.ShaderMaterial
+  private walkCells=new Map<string,Obstacle[]>()
   private scenicUpdate:(t:number)=>void
   private random = rng(42)
   private cube = new THREE.BoxGeometry(1,1,1)
@@ -37,6 +38,12 @@ export class World {
     this.landmarks.push(...scenic.sites);this.scenicUpdate=scenic.update
     this.makeNature()
     this.drivingObstacles=[...this.obstacles,...this.carBlocks]
+    for(const o of this.obstacles) {
+      for(let x=Math.floor((o.x-o.hx-3)/16);x<=Math.floor((o.x+o.hx+3)/16);x++)
+        for(let z=Math.floor((o.z-o.hz-3)/16);z<=Math.floor((o.z+o.hz+3)/16);z++){
+          const key=x+','+z,list=this.walkCells.get(key)??[];list.push(o);this.walkCells.set(key,list)
+        }
+    }
     this.flush()
   }
 
@@ -239,7 +246,8 @@ export class World {
   }
   canWalk(x:number,z:number,r=.32) {
     if(!inside(x,z))return false
-    return !this.obstacles.some(o=>{
+    const nearby=this.walkCells.get(Math.floor(x/16)+','+Math.floor(z/16))??[]
+    return !nearby.some(o=>{
       const dx=x-THREE.MathUtils.clamp(x,o.x-o.hx,o.x+o.hx)
       const dz=z-THREE.MathUtils.clamp(z,o.z-o.hz,o.z+o.hz)
       return dx*dx+dz*dz<r*r

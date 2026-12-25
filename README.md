@@ -42,3 +42,7 @@ The island connects downtown, a port, coastal town, mountain roads and a perimet
 The workflow builds and publishes `dist/`. Vite uses `/Driving-Simulator/` as its base path; update `vite.config.ts` if the repository name changes.
 
 Outdoor destinations include a lighthouse, natural arch, waterfall, wind turbines, radio array and basalt columns. The driver opens the hinged door and steps out or back in; approach the driver’s door and press P to enter.
+
+### Navigation
+
+Open the Island Atlas with M and select a destination. Green road arrows follow the fastest route using estimated road speeds. The gold rectangle marks a parking space and gold dots show the walking route to the entrance or viewpoint. Park there and press P to get out. The character turns toward the direction of travel when walking. Clear the route from the atlas.
