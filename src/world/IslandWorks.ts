@@ -87,7 +87,7 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
   for(const road of network.roads.slice(24,26))for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
     const yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2
-    box('rampDeck',dark,x,(a.y+b.y)/2-1,z,11.2,1.5,len+.3,undefined,yaw)
+    box('rampDeck',dark,x,(a.y+b.y)/2-1,z,road.width+1.2,1.5,len+.3,undefined,yaw)
     if(i%12===0&&x>415)box('rampPier',concrete,x,(a.y-5)/2,z,2,a.y+5,2)
   }
   // The walkway follows the deck grade on both sides.

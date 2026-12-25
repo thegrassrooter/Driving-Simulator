@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { inside, height, terrainHeight, surfaceHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
+import { inside, height, terrainHeight, surfaceHeight, BRIDGE_APPROACH, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
 import { buildRoadSurface } from './RoadSurface'
 import { buildArchipelago, type Ride } from './Archipelago'
 import { buildIslandWorks, connectPlots, type Plot } from './IslandWorks'
@@ -158,6 +158,12 @@ export class World {
       }
       for(const side of [-1,1])for(let i=0;i<last;i+=3){
         const j=Math.min(last,i+3),a=edge(i,side),b=edge(j,side)
+        // Keep the full merge area clear on both the highway and the ramp.
+        // The same decision controls the visible rail and its collider.
+        const mid=a.clone().lerp(b,.5)
+        if(ri===0 && Math.hypot(mid.x-BRIDGE_APPROACH[0][0],mid.z-BRIDGE_APPROACH[0][1])<42)continue
+        if(ri===24 && (i<24 || j>last-12))continue
+        if(ri===12 && mid.x<510)continue
         let open=true
         for(const t of [0,.25,.5,.75,1]){
           const p=a.clone().lerp(b,t)

@@ -17,10 +17,26 @@ export function segmentPoint(x:number,z:number,a:{x:number;z:number},b:{x:number
   const dx=b.x-a.x,dz=b.z-a.z,t=THREE.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
   return {x:a.x+dx*t,z:a.z+dz*t,t}
 }
-export function rampZ(x:number) {return 95*(1-THREE.MathUtils.smoothstep(x,390,485))}
+// One two-way approach peels away from the highway and joins the bridge
+// tangentially. The opposite side of the highway remains uninterrupted.
+export const BRIDGE_APPROACH=[
+  [408*Math.sqrt(1-(160/320)**2),160],
+  [408*Math.sqrt(1-(145/320)**2),145],
+  [408*Math.sqrt(1-(130/320)**2),130],
+  [378,115],[390,96],[410,74],[435,45],[458,20],[475,5],[485,0]
+]
+function approachPoint(x:number,z:number) {
+  let best={x:0,z:0,d:Infinity}
+  for(let i=1;i<BRIDGE_APPROACH.length;i++){
+    const [ax,az]=BRIDGE_APPROACH[i-1],[bx,bz]=BRIDGE_APPROACH[i]
+    const q=segmentPoint(x,z,{x:ax,z:az},{x:bx,z:bz}),d=Math.hypot(x-q.x,z-q.z)
+    if(d<best.d)best={x:q.x,z:q.z,d}
+  }
+  return best
+}
 export function surfaceHeight(x:number,z:number) {
   const base=terrainHeight(x,z)
-  const ramp=x>=388&&x<=485&&Math.abs(Math.abs(z)-rampZ(x))<25
+  const ramp=x>=350&&x<=485&&z>=-18&&z<=180&&approachPoint(x,z).d<19
   const span=x>=485&&x<=940&&Math.abs(z)<16
   if(ramp||span){
     const top=1+10*THREE.MathUtils.smoothstep(x,390,550)*(1-THREE.MathUtils.smoothstep(x,800,940))
@@ -101,7 +117,7 @@ export function terrainHeight(x:number,z:number) {
 export function inside(x:number,z:number) {
   if((x/450)**2+(z/365)**2<1||((x-ISLAND2.x)/338)**2+(z/280)**2<1)return true
   if(EXTRA_ISLANDS.some(i=>((x-i.x)/(i.rx-22))**2+((z-i.z)/(i.rz-20))**2<1))return true
-  if(x>=388&&x<=485&&Math.abs(Math.abs(z)-rampZ(x))<14)return true
+  if(x>=350&&x<=490&&z>=-18&&z<=180&&approachPoint(x,z).d<10)return true
   if(x>=485&&x<=945&&Math.abs(z)<12.6)return true
   return LINKS.some(([a,b])=>{const q=segmentPoint(x,z,a,b);return Math.hypot(x-q.x,z-q.z)<11})
 }
@@ -113,10 +129,8 @@ export function contain(x:number,z:number) {
   const options=[ellipse(0,0,450,365),ellipse(ISLAND2.x,ISLAND2.z,338,280),
     ...EXTRA_ISLANDS.map(i=>ellipse(i.x,i.z,i.rx-22,i.rz-20)),
     {x:THREE.MathUtils.clamp(x,485,945),z:THREE.MathUtils.clamp(z,-12.55,12.55)}]
-  for(let px=390;px<=485;px+=2)for(const side of [-1,1]){
-    const pz=side*rampZ(px)
-    options.push({x:px,z:THREE.MathUtils.clamp(z,pz-13.9,pz+13.9)})
-  }
+  const ramp=approachPoint(x,z),rx=x-ramp.x,rz=z-ramp.z,rl=Math.hypot(rx,rz)||1,rk=Math.min(1,9.95/rl)
+  options.push({x:ramp.x+rx*rk,z:ramp.z+rz*rk})
   for(const [a,b] of LINKS){
     const q=segmentPoint(x,z,a,b),dx=x-q.x,dz=z-q.z,len=Math.hypot(dx,dz)||1,k=Math.min(1,10.9/len)
     options.push({x:q.x+dx*k,z:q.z+dz*k})
@@ -177,13 +191,10 @@ export function makeRoads():Road[] {
   add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [dx+90+24*Math.cos(a),dz+55+24*Math.sin(a)]}),12,true)
   add([[dx+114,dz+55],[dx+175,dz+70],[dx+263,dz+78]],9)
   add([[cx+296,-40],[cx+260,15],[cx+245,55],[cx+270,105]],12)
-  // Paired approach ramps merge with the highway instead of crossing it.
-  for(const side of [-1,1]) {
-    const pts=Array.from({length:9},(_,i)=>{const x=390+95*i/8;return [x,side*rampZ(x)]})
-    pts.unshift([408*Math.sqrt(1-(105/320)**2),side*105])
-    pts.unshift([408*Math.sqrt(1-(120/320)**2),side*120])
-    add(pts,10)
-  }
+  // A single wide, two-way flyover approach joins the ring tangentially.
+  add(BRIDGE_APPROACH,14)
+  // Reserve the second approach slot to keep the other road IDs stable.
+  roads.push({points:[],width:0,closed:false})
   // Join pit access to the circuit centerline.
   const circuit=roads[14].points
   for(const p of [roads[15].points[0],roads[15].points.at(-1)!]) {
