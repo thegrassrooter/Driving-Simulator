@@ -4,7 +4,7 @@ import type { Obstacle } from './World'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export interface Landmark {
-  name:string;description:string;x:number;z:number;hx:number;hz:number;floor:number;scenic?:boolean;front?:number
+  name:string;description:string;x:number;z:number;hx:number;hz:number;floor:number;scenic?:boolean;front?:number;entry?:{x:number;z:number}
 }
 type Box=(key:string,mat:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number,color?:THREE.Color,yaw?:number,shadow?:boolean)=>void
 interface SiteContext {

@@ -36,7 +36,7 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
     dummy.quaternion.setFromUnitVectors(V(0,1,0),d.clone().normalize())
     dummy.scale.set(r,d.length(),r);dummy.updateMatrix();rods.push(dummy.matrix.clone())
   }
-  const towers=[560,780],deck=(x:number)=>surfaceHeight(x,0)
+  const towers=[590,780],deck=(x:number)=>surfaceHeight(x,0)
   for(const x of towers){
     const y=deck(x),top=y+66
     for(const z of [-13,13]){
@@ -55,13 +55,13 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
     }
   }
   function cableY(x:number) {
-    const y1=deck(560)+66,y2=deck(780)+66
-    if(x<560){const t=(x-425)/135;return THREE.MathUtils.lerp(deck(425)+2,y1,t*t)}
+    const y1=deck(590)+66,y2=deck(780)+66
+    if(x<590){const t=(x-485)/105;return THREE.MathUtils.lerp(deck(485)+2,y1,t*t)}
     if(x>780){const t=(940-x)/160;return THREE.MathUtils.lerp(deck(940)+2,y2,t*t)}
-    const t=(x-560)/220
+    const t=(x-590)/190
     return THREE.MathUtils.lerp(y1,y2,t)-38*4*t*(1-t)
   }
-  for(let x=410;x<940;x+=5) {
+  for(let x=485;x<940;x+=5) {
     const b=Math.min(940,x+5),y=deck(x),yb=deck(b),mid=(x+b)/2
     box('bridgeUnderdeck',dark,mid,(y+yb)/2-1.15,0,b-x+.08,1.8,27)
     for(const z of [-12.7,12.7]){
@@ -70,15 +70,28 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
       rod(V(x,y-2,z),V(b,yb-.3,z),.13)
       rod(V(x,y+.2,z),V(x,y+1.3,z),.075)
       rod(V(x,y+1.3,z),V(b,yb+1.3,z),.09)
-      if(x>=425){
+      if(x>=485){
         rod(V(x,cableY(x),z),V(b,cableY(b),z),.38)
-        if((x-425)%10===0)rod(V(x,y+.5,z),V(x,cableY(x),z),.12)
+        if((x-485)%10===0)rod(V(x,y+.5,z),V(x,cableY(x),z),.12)
       }
     }
-    if((x-410)%20===0)for(const z of [-11.7,11.7]){
+    if((x-485)%20===0)for(const z of [-11.7,11.7]){
       rod(V(x,y,z),V(x,y+5.5,z),.11)
       box('bridgeLamp',light,x,y+5.5,z,.85,.22,.85,undefined,0,false)
     }
+  }
+  // Curved viaduct ramps merge tangentially into the highway.
+  for(const road of network.roads.slice(24,26))for(let i=1;i<road.points.length;i++){
+    const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1
+    const nx=-dz/len,nz=dx/len,yaw=Math.atan2(dx,dz),x=(a.x+b.x)/2,z=(a.z+b.z)/2
+    box('rampDeck',dark,x,(a.y+b.y)/2-1,z,11.2,1.5,len+.3,undefined,yaw)
+    for(const side of [-1,1]){
+      if(i<12)continue
+      const ax=a.x+nx*5.3*side,az=a.z+nz*5.3*side,bx=b.x+nx*5.3*side,bz=b.z+nz*5.3*side
+      rod(V(ax,a.y+1,az),V(bx,b.y+1,bz),.12)
+      if(i%3===0)rod(V(ax,a.y-.2,az),V(ax,a.y+1,az),.09)
+    }
+    if(i%12===0&&x>415)box('rampPier',concrete,x,(a.y-5)/2,z,2,a.y+5,2)
   }
   // The walkway follows the deck grade on both sides.
   const walkVerts:number[]=[]
@@ -129,10 +142,10 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
   }
   building('Race Control','Circuit timing and race operations.',cx+153,115,15,11,9,0x536d7b)
   building('Paddock Workshop','A workshop in the racing paddock.',cx-205,104,15,11,7,0x8a7763)
-  building('Apex Driving School','Practice handling near the skid pad.',cx+90,-54,10,8,5,0x627779)
-  building('Timing Pavilion','A viewing pavilion for the acceleration strip.',cx-50,-119,12,8,6,0x8f755d)
+  building('Apex Driving School','A driving school beside the paddock.',cx+205,70,10,8,5,0x627779)
+  building('Timing Pavilion','A viewing pavilion for the circuit.',cx-50,168,12,8,6,0x8f755d)
   building('Island Service Garage','A service stop on the island ring.',cx+265,40,12,9,5,0x78847a)
-  building('Wash Bay & Service','A service bay on the east coast.',cx+259,-78,10,9,5.5,0x718d91,1,true)
+  building('Service Depot','A service bay on the east coast.',cx+259,-78,10,9,5.5,0x718d91,1,true)
   building('Harbor Clubhouse','A waterfront gathering place.',cx+220,155,14,10,6,0x86715d)
   building('West Coast Lodge','A lodge overlooking the bridge.',cx-257,-80,13,10,6,0x88715d)
   for(const [dx,dz] of [[-240,90],[-210,155],[-125,175],[-55,186],[20,182],[95,181],[165,165],
@@ -175,7 +188,7 @@ export function buildIslandWorks(group:THREE.Group,box:Box,network:RoadNetwork,o
   const coneGeo=new THREE.CylinderGeometry(.055,.23,.68,12)
   const cones=new THREE.InstancedMesh(coneGeo,orange,12)
   for(let i=0;i<12;i++){
-    const x=cx-105+i*18,z=-100+(i%2?4:-4)
+    const x=2090-105+i*18,z=720+(i%2?4:-4)
     dummy.position.set(x,terrainHeight(x,z)+.35,z);dummy.quaternion.identity();dummy.scale.set(1,1,1);dummy.updateMatrix()
     cones.setMatrixAt(i,dummy.matrix)
   }
@@ -195,6 +208,7 @@ export function connectPlots(roads:Road[],plots:Plot[],obstacles:Obstacle[],bloc
     const steps=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/1.5)
     for(let i=0;i<=steps;i++){
       const t=steps?i/steps:0,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t
+      if(network.hits(x,z).some(h=>h.road===14&&h.distance<h.half+2.5))return false
       if((cells.get(Math.floor(x/16)+','+Math.floor(z/16))??[]).some(o=>
         Math.abs(x-o.x)<o.hx+2.3&&Math.abs(z-o.z)<o.hz+2.3))return false
     }
@@ -207,7 +221,7 @@ export function connectPlots(roads:Road[],plots:Plot[],obstacles:Obstacle[],bloc
     const point=(x:number,z:number)=>({x:end.x+x*step,z:end.z+z*step})
     for(let i=0;i<queue.length&&i<22000;i++){
       const c=queue[i],p=point(c.x,c.z)
-      if(network.field(p.x,p.z)<-1) {
+      if(network.hits(p.x,p.z).some(h=>h.road!==14&&h.distance<h.half-1)) {
         const path:{x:number;z:number}[]=[p];let k=i
         while(queue[k].parent>=0){k=queue[k].parent;path.push(point(queue[k].x,queue[k].z))}
         const smooth=[path[0]];let at=0
@@ -232,7 +246,8 @@ export function connectPlots(roads:Road[],plots:Plot[],obstacles:Obstacle[],bloc
     const ends=plot.front?[{x,z:z+plot.front*(hz+3.3)}]:
       [{x:x+hx+3.3,z},{x:x-hx-3.3,z},{x,z:z+hz+3.3},{x,z:z-hz-3.3}]
     const candidates:{a:THREE.Vector3;b:{x:number;z:number};cost:number}[]=[]
-    for(const road of base)for(let i=0;i<road.points.length;i+=4){
+    for(const [ri,road] of base.entries())for(let i=0;i<road.points.length;i+=4){
+      if(ri===14)continue
       const a=road.points[i]
       for(const b of ends){const d=Math.hypot(a.x-b.x,a.z-b.z)
         if(d<130)candidates.push({a,b,cost:d})}

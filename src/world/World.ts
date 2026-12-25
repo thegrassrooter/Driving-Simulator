@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { inside, height, terrainHeight, surfaceHeight, sidewalkHeight, makeRoads, RoadNetwork, rng, RX, RZ, type Road } from './terrain'
 import { buildRoadSurface } from './RoadSurface'
+import { buildArchipelago, type Ride } from './Archipelago'
 import { buildIslandWorks, connectPlots, type Plot } from './IslandWorks'
 import { makeScenic } from './Scenic'
 import { makeLandmarks, interiorHeight, type Landmark } from './Landmarks'
@@ -16,6 +17,8 @@ export class World {
   readonly obstacles: Obstacle[] = []
   readonly carBlocks: Obstacle[] = []
   readonly landmarks:Landmark[]
+  readonly rides:Ride[]
+  private archUpdate:(t:number,washing:boolean)=>void
   readonly drivingObstacles:Obstacle[]
   readonly barriers: Barrier[] = []
   readonly ocean: THREE.ShaderMaterial
@@ -37,17 +40,29 @@ export class World {
     const plots:Plot[]=this.obstacles.filter(o=>o.hx>=6&&o.hz>=5)
     plots.push(...this.landmarks.filter(s=>!s.scenic).map(s=>({x:s.x,z:s.z,hx:s.hx,hz:s.hz})))
     buildIslandWorks(this.group,this.box.bind(this),this.network,this.obstacles,this.carBlocks,plots,this.landmarks)
+    const arch=buildArchipelago(this.group,this.box.bind(this),this.network,this.obstacles,this.carBlocks,plots,this.landmarks)
+    this.rides=arch.rides;this.archUpdate=arch.update
     const scenic=makeScenic(this.group,this.network,this.obstacles,this.carBlocks)
     this.landmarks.push(...scenic.sites);this.scenicUpdate=scenic.update
     for(const [name,x,z] of [
       ['Golden Passage Bridge',675,0],['Apex Circuit',1230,75],
-      ['Acceleration Strip',1105,-100],['Handling Pad',1309,-36]
+      ['Acceleration Strip',1940,720],['Handling Pad',2204,845],
+      ['Alpine Hill Run',1805,0],['Dune Stunt Run',2375,790],['Boardwalk Sprint',1465,815],
+      ['Summit Loop',2126,-75],['Canyon Run',1960,945]
     ] as const)this.landmarks.push({name,description:'Drive to this island attraction.',x,z,hx:8,hz:8,floor:0,scenic:true})
     connectPlots(this.roads,plots,this.obstacles,this.carBlocks)
     this.network=new RoadNetwork(this.roads)
     this.makeRoads()
-    for(let x=410;x<940;x+=5)for(const z of [-10.2,10.2])
+    for(let x=485;x<940;x+=5)for(const z of [-10.2,10.2])
       this.barriers.push({x:x+2.5,z,dx:1,dz:0,half:2.5})
+    for(const road of this.roads.slice(24,26))for(let i=13;i<road.points.length-1;i+=3){
+      const p=road.points[i],q=road.points[i+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1
+      for(const side of [-1,1])this.barriers.push({x:p.x-dz/len*5.25*side,z:p.z+dx/len*5.25*side,dx:dx/len,dz:dz/len,half:3.1})
+    }
+    for(const road of this.roads.slice(26,30))for(let i=8;i<road.points.length-1;i+=3){
+      const p=road.points[i],q=road.points[i+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1
+      for(const side of [-1,1])this.barriers.push({x:p.x-dz/len*7*side,z:p.z+dx/len*7*side,dx:dx/len,dz:dz/len,half:3.1})
+    }
     this.makeNature()
     this.drivingObstacles=[...this.obstacles,...this.carBlocks]
     for(const o of this.obstacles) {
@@ -290,7 +305,7 @@ export class World {
     })
   }
   walkHeight(x:number,z:number) {
-    if(x>=408&&x<=940&&Math.abs(z)>=10&&Math.abs(z)<=12.6)return surfaceHeight(x,z)+.2
+    if(x>=485&&x<=940&&Math.abs(z)>=10&&Math.abs(z)<=12.6)return surfaceHeight(x,z)+.2
     const interior=interiorHeight(x,z,this.landmarks)
     if(interior!==undefined)return interior
     const walk=sidewalkHeight(x,z,this.network)
@@ -332,5 +347,5 @@ export class World {
       }
     }
   }
-  update(t:number) { this.ocean.uniforms.time.value=t;this.scenicUpdate(t) }
+  update(t:number,washing=false) { this.ocean.uniforms.time.value=t;this.scenicUpdate(t);this.archUpdate(t,washing) }
 }

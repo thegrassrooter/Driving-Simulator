@@ -26,8 +26,13 @@ export class Race {
     lap.push(start)
     this.courses=[
       {name:'Apex Circuit',gates:lap},
-      {name:'Acceleration Strip',gates:[at(20,x-135,-100),at(20,x+120,-100)]},
+      {name:'Acceleration Strip',gates:[at(20,2090-150,720),at(20,2090+150,720)]},
       {name:'Parking Challenge',park:true,gates:[at(23,x+245,35),{x:x+231,z:56}]},
+      {name:'Summit Loop',gates:[0,.25,.5,.75,1].map(t=>world.roads[39].points[Math.round(t*(world.roads[39].points.length-1))])},
+      {name:'Canyon Run',gates:[0,.25,.5,.75,1].map(t=>world.roads[41].points[Math.round(t*(world.roads[41].points.length-1))])},
+      {name:'Boardwalk Sprint',gates:[0,.25,.5,.75,1].map(t=>world.roads[37].points[Math.round(t*(world.roads[37].points.length-1))])},
+      {name:'Alpine Hill Run',gates:[0,.25,.5,.75,1].map(t=>world.roads[33].points[Math.round(t*(world.roads[33].points.length-1))])},
+      {name:'Dune Stunt Run',gates:[0,.25,.5,.75,1].map(t=>world.roads[36].points[Math.round(t*(world.roads[36].points.length-1))])},
       {name:'Handling Pad',gates:[0,.25,.5,.75,1].map(t=>world.roads[21].points[Math.round(t*(world.roads[21].points.length-1))])}
     ]
   }
@@ -59,7 +64,7 @@ export class Race {
     }
   }
   status(p:Point) {
-    if(this.active)return this.active.name+' · '+this.elapsed.toFixed(2)+' s · Gate '+this.next+'/'+(this.active.gates.length-1)+' · T cancel'
+    if(this.active)return this.active.name+' · '+this.elapsed.toFixed(2)+' s'+(this.active.name==='Handling Pad'?' · Drift '+Math.round(this.driftScore):'')+' · Gate '+this.next+'/'+(this.active.gates.length-1)+' · T cancel'
     const c=this.nearby(p)
     return c?c.name+' · T start'+(this.best.has(c.name)?' · Best '+this.best.get(c.name)!.toFixed(2)+' s':''):this.message
   }

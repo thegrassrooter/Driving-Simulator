@@ -130,11 +130,11 @@ export class Navigation {
   setDestination(site?:Landmark) {
     this.clear()
     if(!site)return false
-    const goal=site.scenic?{x:site.x,z:site.z}:{x:site.x,z:site.z+(site.front??1)*(site.hz+2.5)}
+    const goal=site.entry??(site.scenic?{x:site.x,z:site.z}:{x:site.x,z:site.z+(site.front??1)*(site.hz+2.5)})
     // Scenic sites can be reached from any clear viewpoint near the feature.
     const goals:Point[]=[]
     if(this.world.canWalk(goal.x,goal.z,.4))goals.push(goal)
-    if(site.scenic||!goals.length)for(let r=3;r<=Math.max(site.hx,site.hz)+8;r+=3)
+    if(!site.entry&&(site.scenic||!goals.length))for(let r=3;r<=Math.max(site.hx,site.hz)+8;r+=3)
       for(let i=0;i<16;i++){const a=i*Math.PI/8,p={x:site.x+Math.cos(a)*r,z:site.z+Math.sin(a)*r}
         if(this.world.canWalk(p.x,p.z,.5))goals.push(p)}
     if(!goals.length)return false

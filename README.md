@@ -53,3 +53,12 @@ Open the Island Atlas with M and select a destination. Bright blue road arrows f
 Cross the Golden Passage suspension bridge to Apex Island. Explore the circuit, pit garages, grandstand, driving school, acceleration strip, handling pad, parking practice lot, service bays and coastal cottages. Driveways connect building plots to the road network on both islands.
 
 Press **T** near a course start to begin or cancel a timed run. Follow the circuit gates in order, run the acceleration strip, circle the handling pad, or park in the marked practice bay. The pit lane limits speed to 60 km/h. The atlas lists island attractions and guides you across the bridge.
+
+
+### Archipelago
+
+The Golden Passage now meets the original highway through merging ramps. Apex Circuit has dedicated pit access; public driveways avoid the racing surface.
+
+Follow the causeways from Apex Island to Mirage Adventure Island, Frostpeak Alpine Island and Dune Rally Island. Mirage features the Skywheel, Comet Coaster, carousel, Harbor Swing, Thunder Drop and Lagoon Spiral. Park and press **E** near a ride entrance to board; press E again to leave. Drive through the Mirage Car Wash slowly to activate the brushes and spray and remove accumulated dirt.
+
+Timed events include the Boardwalk Sprint, Alpine Hill Run and Dune Stunt Run. Press **T** near a start to begin or cancel. The atlas lists attractions and event starts.

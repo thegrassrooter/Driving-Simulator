@@ -11,6 +11,7 @@ import { Explorer } from './Explorer'
 import { DriverMotion } from './DriverMotion'
 import { Navigation } from './Navigation'
 import { Race } from './Race'
+import { WASH, type Ride } from '../world/Archipelago'
 import { EngineAudio } from '../audio/EngineAudio'
 import { Interface, type Mode, type Quality, type Sensitivity, type SensitivityKey } from '../ui/interface'
 
@@ -27,6 +28,10 @@ export class Game {
   private world:World
   private navigation:Navigation
   private race:Race
+  private ride:Ride|null=null
+  private rideTime=0
+  private dirt=.12
+  private washing=false
   private vehicle=new Vehicle(CARS[0])
   private physics=new DrivingPhysics()
   private explorer=new Explorer()
@@ -108,6 +113,7 @@ export class Game {
     uiRoot.addEventListener('pausegame',()=>this.pause())
     uiRoot.addEventListener('interactgame',()=>this.interact())
     uiRoot.addEventListener('racegame',()=>this.toggleRace())
+    uiRoot.addEventListener('activitygame',()=>this.interactActivity())
     let q:Quality='High'
     try {
       const stored=localStorage.getItem('ds-quality'); if(stored==='Low'||stored==='Medium'||stored==='High') q=stored
@@ -216,6 +222,15 @@ export class Game {
     this.signal=this.signal===s?'off':s
     this.ui.setSignal(this.signal)
   }
+  private nearbyRide() {
+    return this.world.rides.find(r=>Math.hypot(r.board.x-this.explorer.x,r.board.z-this.explorer.z)<5)
+  }
+  private interactActivity() {
+    if(this.mode!=='driving'||this.ui.activePanel||!this.exploring)return
+    if(this.ride){this.ride=null;this.rideTime=0;return}
+    const r=this.nearbyRide()
+    if(r){this.ride=r;this.rideTime=0;this.keys.clear()}
+  }
   private toggleRace() {
     if(this.mode!=='driving'||this.exploring||this.motion.transitioning)return
     this.race.toggle(this.physics)
@@ -245,7 +260,7 @@ export class Game {
   private menu() {
     this.mode='menu';this.keys.clear();this.cockpit=false;this.look=0;this.lookY=0
     this.motion.reset();this.vehicle.door.rotation.y=0
-    this.navigation.clear();this.ui.setRoute(null);this.race.reset()
+    this.navigation.clear();this.ui.setRoute(null);this.race.reset();this.ride=null;this.rideTime=0
     this.exploring=false;this.ui.setExploring(false)
     this.signal='off';this.lights=false;this.ui.setSignal('off');this.ui.setHeadlights(false)
     this.physics.reset(this.world)
@@ -256,7 +271,7 @@ export class Game {
     this.cockpit=!this.cockpit;this.look=0;this.lookY=0;this.initialized=false
   }
   private interact() {
-    if(this.mode!=='driving'||this.ui.activePanel||this.motion.transitioning)return
+    if(this.mode!=='driving'||this.ui.activePanel||this.motion.transitioning||this.ride)return
     const p=this.physics
     if(this.motion.state==='walking') {
       if(!this.motion.beginEnter(this.vehicle,this.world,p.yaw,this.explorer)) {
@@ -285,7 +300,8 @@ export class Game {
       else if(this.mode==='paused') this.drive()
     }
     if(this.mode!=='driving')return
-    if(k==='KeyP'||k==='KeyE')this.interact()
+    if(k==='KeyP')this.interact()
+    if(k==='KeyE')this.interactActivity()
     if(k==='KeyM')this.ui.openAtlas()
     if(k==='KeyT')this.toggleRace()
     if(k==='KeyV')this.toggleCamera()
@@ -303,6 +319,11 @@ export class Game {
   private cameraUpdate(dt:number) {
     const p=this.physics, car=this.vehicle, speed=Math.abs(p.u)
     const pos=car.root.position
+    if(this.mode!=='menu'&&this.ride){
+      const view=this.ride.camera(this.rideTime)
+      this.camera.position.copy(view.position);this.camera.up.set(0,1,0);this.camera.lookAt(view.target)
+      this.camera.fov=65;this.camera.updateProjectionMatrix();this.initialized=false;return
+    }
     if(this.mode!=='menu'&&(this.motion.transitioning||this.exploring)) {
       const driver=this.motion.driver.root
       let desired:THREE.Vector3,target:THREE.Vector3
@@ -356,7 +377,7 @@ export class Game {
     const dt=this.last?Math.min((t-this.last)/1000,.08):1/60
     this.last=t;this.elapsed+=dt
     const input=this.input()
-    if(this.mode==='driving'&&!this.ui.activePanel&&this.motion.state==='walking') {
+    if(this.mode==='driving'&&!this.ui.activePanel&&!this.ride&&this.motion.state==='walking') {
       this.explorer.step(dt,this.keys,this.world,{x:this.physics.x,z:this.physics.z,yaw:this.physics.yaw,width:this.vehicle.spec.width,length:this.vehicle.spec.length})
     } else if(this.mode==='driving'&&!this.ui.activePanel&&this.motion.state==='seated') {
       this.accumulator+=dt
@@ -379,7 +400,25 @@ export class Game {
       const track=this.world.network.hits(p.x,p.z).find(h=>h.road===14)
       if(pit&&pit.distance<pit.half&&(!track||pit.distance<track.distance))p.u=THREE.MathUtils.clamp(p.u,-16.7,16.7)
     }
-    this.world.update(this.elapsed)
+    if(this.ride&&this.mode==='driving'&&!this.ui.activePanel){
+      this.rideTime+=dt
+      if(this.rideTime>=this.ride.duration){this.ride=null;this.rideTime=0}
+    }
+    const inWash=Math.abs(p.x-WASH.x)<10&&Math.abs(p.z-WASH.z)<4.5
+    this.washing=inWash&&!walking&&!this.motion.transitioning&&this.mode==='driving'
+    if(this.mode==='driving'&&!walking&&!this.motion.transitioning){
+      if(this.washing) this.dirt=Math.max(0,this.dirt-dt*.45)
+      else {
+        const offroad=this.world.network.field(p.x,p.z)>3
+        const dust=p.x>1700&&p.z>400?.0012:offroad?.0015:.00012
+        this.dirt=Math.min(1,this.dirt+Math.abs(p.u)*dt*dust)
+      }
+      car.setDirt(this.dirt)
+    }
+    this.world.update(this.elapsed,this.washing)
+    const rideNear=walking?this.nearbyRide():undefined
+    this.ui.setActivity(this.ride?this.ride.name+' · E leave ride':rideNear?rideNear.name+' · E ride':
+      this.washing?'Car wash · '+Math.round((1-this.dirt)*100)+'% clean · Drive slowly':'')
     this.sun.position.set(p.x-65,car.root.position.y+90,p.z-65)
     this.sun.target.position.copy(car.root.position)
     this.cameraUpdate(dt)

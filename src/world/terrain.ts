@@ -2,18 +2,62 @@ import * as THREE from 'three'
 
 export const RX=480, RZ=390
 export const ISLAND2={x:1240,z:0,rx:360,rz:300}
-export function bridgeDeck(x:number,z:number) {
-  if(x<408||x>940||Math.abs(z)>16)return 0
-  return 16*THREE.MathUtils.smoothstep(x,408,550)*(1-THREE.MathUtils.smoothstep(x,800,940))
+export const EXTRA_ISLANDS=[
+  {x:1240,z:790,rx:350,rz:290,name:'Mirage Adventure Island',biome:'park'},
+  {x:2090,z:0,rx:350,rz:290,name:'Frostpeak Alpine Island',biome:'alpine'},
+  {x:2090,z:790,rx:350,rz:290,name:'Dune Rally Island',biome:'desert'},
+]
+export const LINKS=[
+  [{x:1240,z:240},{x:1240,z:560}],
+  [{x:1540,z:0},{x:1805,z:0}],
+  [{x:1525,z:790},{x:1805,z:790}],
+  [{x:2090,z:230},{x:2090,z:560}],
+]
+export function segmentPoint(x:number,z:number,a:{x:number;z:number},b:{x:number;z:number}) {
+  const dx=b.x-a.x,dz=b.z-a.z,t=THREE.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
+  return {x:a.x+dx*t,z:a.z+dz*t,t}
 }
-export function surfaceHeight(x:number,z:number) {return terrainHeight(x,z)+bridgeDeck(x,z)}
+export function rampZ(x:number) {return 95*(1-THREE.MathUtils.smoothstep(x,390,485))}
+export function surfaceHeight(x:number,z:number) {
+  const base=terrainHeight(x,z)
+  const ramp=x>=388&&x<=485&&Math.abs(Math.abs(z)-rampZ(x))<25
+  const span=x>=485&&x<=940&&Math.abs(z)<16
+  if(ramp||span){
+    const top=1+10*THREE.MathUtils.smoothstep(x,390,550)*(1-THREE.MathUtils.smoothstep(x,800,940))
+    return Math.max(base,top)
+  }
+  for(const [a,b] of LINKS){
+    const q=segmentPoint(x,z,a,b)
+    if(Math.hypot(x-q.x,z-q.z)>15)continue
+    const len=Math.hypot(b.x-a.x,b.z-a.z),edge=Math.min(1,q.t*len/30,(1-q.t)*len/30)
+    const top=THREE.MathUtils.lerp(terrainHeight(a.x,a.z),terrainHeight(b.x,b.z),q.t)+
+      1.5*Math.sin(q.t*Math.PI)
+    return Math.max(base,THREE.MathUtils.lerp(base,top,THREE.MathUtils.smoothstep(edge,0,1)))
+  }
+  // Raised jump crests on the desert stunt straight.
+  if(x>1960&&x<2160&&Math.abs(z-945)<13){
+    const bump=(center:number)=>Math.max(0,1-((x-center)/15)**2)**2
+    return base+2.1*(bump(2010)+bump(2110))
+  }
+  return base
+}
 export function height(x:number,z:number) {
+  for(const island of EXTRA_ISLANDS) {
+    const a=x-island.x,b=z-island.z
+    if(Math.abs(a)>410||Math.abs(b)>350)continue
+    const r=Math.hypot(a/island.rx,b/island.rz),coast=THREE.MathUtils.smoothstep(r,.86,1.02)
+    const hills=island.biome==='alpine'?72*Math.exp(-((a/125)**2+((b+75)/125)**2)):
+      island.biome==='desert'?7+4*Math.sin(a*.035+b*.013)*Math.cos(b*.027):3+Math.sin(a*.025)*Math.cos(b*.03)
+    return Math.max(1.2,2.4+hills)*(1-coast)-5*coast
+  }
   if(x>700) {
+    if(Math.abs(x-ISLAND2.x)>410||Math.abs(z)>350)return -5
     const a=x-ISLAND2.x,b=z-ISLAND2.z,r=Math.hypot(a/ISLAND2.rx,b/ISLAND2.rz)
     const coast=THREE.MathUtils.smoothstep(r,.87,1.02)
     const hills=8*Math.exp(-(((a-125)/110)**2+((b+155)/95)**2))+1.2*Math.sin(a*.025)*Math.cos(b*.023)
     return Math.max(1.1,2.5+hills)*(1-coast)-5*coast
   }
+  if(Math.abs(x)>520||Math.abs(z)>430)return -5
   const r=Math.hypot(x/RX,z/RZ)
   const coast=THREE.MathUtils.smoothstep(r,.89,1.02)
   const mountain=61*Math.exp(-(((x-175)/115)**2+((z+65)/145)**2))
@@ -25,7 +69,18 @@ export function height(x:number,z:number) {
 }
 // Match the triangles of the terrain mesh so tires meet the rendered surface.
 export function terrainHeight(x:number,z:number) {
+  for(const island of EXTRA_ISLANDS) {
+    if(Math.abs(x-island.x)>410||Math.abs(z-island.z)>350)continue
+    const gx=THREE.MathUtils.clamp((x-island.x+410)/5,0,163.99999)
+    const gz=THREE.MathUtils.clamp((z-island.z+350)/5,0,139.99999)
+    const ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz
+    const x0=island.x-410+ix*5,z0=island.z-350+iz*5
+    const a=height(x0,z0),b=height(x0,z0+5),d=height(x0+5,z0)
+    if(u+v<=1)return a+(d-a)*u+(b-a)*v
+    const c=height(x0+5,z0+5);return c+(b-c)*(1-u)+(d-c)*(1-v)
+  }
   if(x>700) {
+    if(Math.abs(x-ISLAND2.x)>410||Math.abs(z)>350)return -5
     const gx=THREE.MathUtils.clamp((x-(ISLAND2.x-410))/5,0,163.99999)
     const gz=THREE.MathUtils.clamp((z+350)/5,0,139.99999)
     const ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz
@@ -44,9 +99,11 @@ export function terrainHeight(x:number,z:number) {
   return c+(b-c)*(1-u)+(d-c)*(1-v)
 }
 export function inside(x:number,z:number) {
-  return (x/450)**2+(z/365)**2<1 ||
-    ((x-ISLAND2.x)/338)**2+((z-ISLAND2.z)/280)**2<1 ||
-    (x>=400&&x<=945&&Math.abs(z)<12.6)
+  if((x/450)**2+(z/365)**2<1||((x-ISLAND2.x)/338)**2+(z/280)**2<1)return true
+  if(EXTRA_ISLANDS.some(i=>((x-i.x)/(i.rx-22))**2+((z-i.z)/(i.rz-20))**2<1))return true
+  if(x>=388&&x<=485&&Math.abs(Math.abs(z)-rampZ(x))<14)return true
+  if(x>=485&&x<=945&&Math.abs(z)<12.6)return true
+  return LINKS.some(([a,b])=>{const q=segmentPoint(x,z,a,b);return Math.hypot(x-q.x,z-q.z)<11})
 }
 export function contain(x:number,z:number) {
   const ellipse=(cx:number,cz:number,rx:number,rz:number)=>{
@@ -54,10 +111,22 @@ export function contain(x:number,z:number) {
     return {x:cx+(x-cx)*Math.min(1,.998/r),z:cz+(z-cz)*Math.min(1,.998/r)}
   }
   const options=[ellipse(0,0,450,365),ellipse(ISLAND2.x,ISLAND2.z,338,280),
-    {x:THREE.MathUtils.clamp(x,400,945),z:THREE.MathUtils.clamp(z,-12.55,12.55)}]
+    ...EXTRA_ISLANDS.map(i=>ellipse(i.x,i.z,i.rx-22,i.rz-20)),
+    {x:THREE.MathUtils.clamp(x,485,945),z:THREE.MathUtils.clamp(z,-12.55,12.55)}]
+  for(let px=390;px<=485;px+=2)for(const side of [-1,1]){
+    const pz=side*rampZ(px)
+    options.push({x:px,z:THREE.MathUtils.clamp(z,pz-13.9,pz+13.9)})
+  }
+  for(const [a,b] of LINKS){
+    const q=segmentPoint(x,z,a,b),dx=x-q.x,dz=z-q.z,len=Math.hypot(dx,dz)||1,k=Math.min(1,10.9/len)
+    options.push({x:q.x+dx*k,z:q.z+dz*k})
+  }
   return options.reduce((a,b)=>Math.hypot(a.x-x,a.z-z)<Math.hypot(b.x-x,b.z-z)?a:b)
 }
 export function location(x:number,z:number) {
+  const extra=EXTRA_ISLANDS.find(i=>Math.hypot((x-i.x)/i.rx,(z-i.z)/i.rz)<1.1)
+  if(extra)return extra.name
+  if(x>1650)return 'Island Connector'
   if(x>950)return z< -70?'Apex Circuit':'Apex Island'
   if(x>450)return 'Golden Passage Bridge'
   if(x< -130 && z<85 && z> -180) return 'Downtown City'
@@ -91,35 +160,65 @@ export function makeRoads():Road[] {
     p.x/=r;p.z/=r;p.y=terrainHeight(p.x,p.z)+.13
   }
   // Bridge joins both ring roads at their east and west ends.
-  add([[408,0],[520,0],[700,0],[840,0],[940,0]],20)
+  add([[485,0],[560,0],[700,0],[840,0],[940,0]],20)
   const cx=ISLAND2.x
   add(Array.from({length:48},(_,i)=>{const a=Math.PI+i/48*Math.PI*2;return [cx+300*Math.cos(a),240*Math.sin(a)]}),18,true)
   // Circuit and pit lane, with separate entry and exit.
   add([[cx-190,-75],[cx-105,-155],[cx+65,-170],[cx+190,-105],[cx+205,-10],
     [cx+120,65],[cx-40,75],[cx-160,35]],14,true)
   add([[cx-135,52],[cx-95,94],[cx+65,100],[cx+125,61]],8)
-  add([[940,0],[1000,0],[cx-190,-75]],12)
-  add([[cx+205,-10],[cx+270,-35],[cx+296,-40]],10)
+  add([[940,0],[995,55],[1020,125],[1110,132],[cx-95,94]],12)
+  add([[cx+290,-60],[cx+275,-75],[cx+280,-55],[cx+296,-40]],10)
   add([[cx-95,94],[cx-130,150],[cx-170,205]],10)
   add([[cx+65,100],[cx+110,155],[cx+180,192]],10)
-  // A straight acceleration strip and a circular handling pad.
-  add([[cx-190,-75],[cx-135,-100],[cx+120,-100],[cx+190,-105]],12)
-  add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [cx+45+24*Math.cos(a),-36+24*Math.sin(a)]}),12,true)
-  add([[cx+69,-36],[cx+105,-25],[cx+150,-8],[cx+205,-10]],9)
-  // Practice lot access connects the circuit to the island ring.
-  add([[cx+205,-10],[cx+230,20],[cx+245,55],[cx+270,105]],12)
+  // Independent rally facilities on Dune Rally Island.
+  const dx=2090,dz=790
+  add([[dx-271,dz-70],[dx-150,dz-70],[dx+150,dz-70],[dx+271,dz-70]],12)
+  add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [dx+90+24*Math.cos(a),dz+55+24*Math.sin(a)]}),12,true)
+  add([[dx+114,dz+55],[dx+175,dz+70],[dx+263,dz+78]],9)
+  add([[cx+296,-40],[cx+260,15],[cx+245,55],[cx+270,105]],12)
+  // Paired approach ramps merge with the highway instead of crossing it.
+  for(const side of [-1,1]) {
+    const pts=Array.from({length:9},(_,i)=>{const x=390+95*i/8;return [x,side*rampZ(x)]})
+    pts.unshift([408*Math.sqrt(1-(105/320)**2),side*105])
+    pts.unshift([408*Math.sqrt(1-(120/320)**2),side*120])
+    add(pts,10)
+  }
   // Join pit access to the circuit centerline.
   const circuit=roads[14].points
   for(const p of [roads[15].points[0],roads[15].points.at(-1)!]) {
     const q=circuit.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b)
     p.copy(q)
   }
-  return roads
   for(const ri of [17,18,19,23]) {
     const p=roads[ri].points.at(-1)!,ring=roads[13].points
     const q=ring.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b)
     p.copy(q)
   }
+  // Snap the public pit access to the pit lane, not the circuit.
+  const pit=roads[15].points,p=roads[16].points.at(-1)!
+  p.copy(pit.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b))
+  // Causeways and themed island roads retain fixed indices after the bridge ramps.
+  for(const [a,b] of LINKS)add([[a.x,a.z],[b.x,b.z]],14)
+  const ring=(i:number)=>{const q=EXTRA_ISLANDS[i];add(Array.from({length:48},(_,j)=>{
+    const a=j/48*Math.PI*2;return [q.x+285*Math.cos(a),q.z+230*Math.sin(a)]}),16,true)}
+  ring(0)
+  add([[955,790],[1070,910],[1170,945],[1330,945],[1450,870],[1525,790]],12)
+  ring(1)
+  add([[1805,0],[1870,-100],[1950,-155],[2020,-100],[1980,-25],[2060,35],[2150,-35],[2110,-115],[2210,-150],[2300,-65],[2375,0]],11)
+  ring(2)
+  // Wash lane is a straight, separate service road inside the park.
+  add([[1070,910],[1100,910],[1160,910],[1200,910],[1250,945]],10)
+  // Stunt loop on the desert island, away from the circuit.
+  add([[2375,790],[2310,870],[2200,940],[2160,945],[1960,945],[1890,920],[1810,790]],12)
+  // A separate driving oval and access spur on Mirage Island.
+  add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [1430+35*Math.cos(a),815+24*Math.sin(a)]}),10,true)
+  add([[1525,790],[1490,800],[1465,815]],10)
+  // Summit loop and its climb from the alpine pass.
+  add(Array.from({length:32},(_,i)=>{const a=i*Math.PI*2/32;return [2090+36*Math.cos(a),-75+28*Math.sin(a)]}),10,true)
+  add([[2060,35],[2075,-5],[2090,-47]],9)
+  // Canyon trail passes through the sandstone arch on Dune Island.
+  add([[1960,945],[1915,880],[1950,835],[1990,850],[2030,890],[2090,945]],11)
   return roads
 }
 export interface RoadHit {distance:number;road:number;half:number}

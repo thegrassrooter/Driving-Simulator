@@ -45,6 +45,8 @@ function profile(values:number[],t:number) {
 
 export class Vehicle {
   readonly root=new THREE.Group()
+  readonly paint:THREE.MeshPhysicalMaterial
+  private cleanColor:THREE.Color
   readonly body=new THREE.Group()
   readonly door=new THREE.Group()
   readonly seatAnchor=new THREE.Vector3()
@@ -73,6 +75,7 @@ export class Vehicle {
     const suv=spec.name==='Off-Road SUV',hyper=spec.name==='Hypercar',muscle=spec.name==='Muscle Car',sedan=spec.name==='Executive Sedan'
     this.radius=suv?.43:.34;this.front=l*.62;this.track=w-.075
     const paint=new THREE.MeshPhysicalMaterial({color:spec.color,metalness:.58,roughness:.23,clearcoat:1,clearcoatRoughness:.11,side:THREE.DoubleSide})
+    this.paint=paint;this.cleanColor=new THREE.Color(spec.color)
     const trim=new THREE.MeshStandardMaterial({color:0x171d22,roughness:.48,metalness:.38,side:THREE.DoubleSide})
     const grainData=new Uint8Array(64*64*4)
     for(let i=0;i<64*64;i++) {
@@ -417,6 +420,11 @@ export class Vehicle {
       this.beams.add(light,light.target)
     }
     this.root.add(this.beams);this.beams.visible=false
+  }
+  setDirt(amount:number) {
+    this.paint.color.copy(this.cleanColor).lerp(new THREE.Color(0x84745a),amount*.58)
+    this.paint.roughness=.23+amount*.48
+    this.paint.clearcoat=1-amount*.65
   }
   // Fit the chassis to all four contact patches and independently compress each spring.
   ground(x:number,z:number,yaw:number,ground:(x:number,z:number)=>number) {
